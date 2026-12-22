@@ -130,6 +130,7 @@ dependencies = [
  "cxx-qt-build",
  "cxx-qt-lib",
  "pkg-config",
+ "qt-build-utils",
  "serde_json",
  "tempfile",
  "tokio",

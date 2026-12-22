@@ -65,8 +65,12 @@ use crate::app::context;
 
 const ROLE_TRACK_ID: i32 = 0x0101;
 const ROLE_KIND: i32 = 0x0102;
-const ROLE_LABEL: i32 = 0x0103;
 const ROLE_SELECTED: i32 = 0x0104;
+// La etiqueta visible la compone QML (traducible) a partir de estos roles.
+const ROLE_LANG: i32 = 0x0105;
+const ROLE_TITLE: i32 = 0x0106;
+const ROLE_CODEC: i32 = 0x0107;
+const ROLE_EXTERNAL: i32 = 0x0108;
 
 /// Estado Rust del `TrackListModel`.
 pub struct TrackListModelRust {
@@ -132,7 +136,10 @@ impl qobject::TrackListModel {
         match role {
             ROLE_TRACK_ID => QVariant::from(&i32::try_from(track.id).unwrap_or(-1)),
             ROLE_KIND => QVariant::from(&kind_code(track.kind)),
-            ROLE_LABEL => QVariant::from(&QString::from(label(track).as_str())),
+            ROLE_LANG => text(track.lang.as_deref()),
+            ROLE_TITLE => text(track.title.as_deref()),
+            ROLE_CODEC => text(track.codec.as_deref()),
+            ROLE_EXTERNAL => QVariant::from(&track.external),
             ROLE_SELECTED => QVariant::from(&track.selected),
             _ => QVariant::default(),
         }
@@ -142,7 +149,10 @@ impl qobject::TrackListModel {
         let mut roles = QHash::<QHashPair_i32_QByteArray>::default();
         roles.insert(ROLE_TRACK_ID, QByteArray::from("trackId"));
         roles.insert(ROLE_KIND, QByteArray::from("kind"));
-        roles.insert(ROLE_LABEL, QByteArray::from("label"));
+        roles.insert(ROLE_LANG, QByteArray::from("lang"));
+        roles.insert(ROLE_TITLE, QByteArray::from("title"));
+        roles.insert(ROLE_CODEC, QByteArray::from("codec"));
+        roles.insert(ROLE_EXTERNAL, QByteArray::from("external"));
         roles.insert(ROLE_SELECTED, QByteArray::from("selected"));
         roles
     }
@@ -177,53 +187,14 @@ fn kind_from_code(code: i32) -> Option<TrackKind> {
     }
 }
 
-/// "spa · Castellano · opus"; sin idioma ni título, "Pista 2 · opus" (o "Pista 2").
-pub fn label(track: &TrackInfo) -> String {
-    let mut parts: Vec<&str> = [&track.lang, &track.title, &track.codec]
-        .into_iter()
-        .flatten()
-        .map(String::as_str)
-        .filter(|s| !s.is_empty())
-        .collect();
-    let fallback = format!("Pista {}", track.id);
-    let named = [&track.lang, &track.title]
-        .into_iter()
-        .flatten()
-        .any(|s| !s.is_empty());
-    if !named {
-        parts.insert(0, &fallback);
-    }
-    let mut text = parts.join(" · ");
-    if track.external {
-        text.push_str(" (externo)");
-    }
-    text
+/// Texto opcional como `QString` (vacío si falta).
+fn text(value: Option<&str>) -> QVariant {
+    QVariant::from(&QString::from(value.unwrap_or_default()))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn labels() {
-        let t = TrackInfo {
-            lang: Some("spa".into()),
-            title: Some("Castellano".into()),
-            codec: Some("opus".into()),
-            ..TrackInfo::new(2, TrackKind::Audio)
-        };
-        assert_eq!(label(&t), "spa · Castellano · opus");
-        let ext = TrackInfo {
-            external: true,
-            ..TrackInfo::new(5, TrackKind::Sub)
-        };
-        assert_eq!(label(&ext), "Pista 5 (externo)");
-        let codec_only = TrackInfo {
-            codec: Some("opus".into()),
-            ..TrackInfo::new(1, TrackKind::Audio)
-        };
-        assert_eq!(label(&codec_only), "Pista 1 · opus");
-    }
 
     #[test]
     fn selected_track_id() {

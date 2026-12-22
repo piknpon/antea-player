@@ -95,6 +95,10 @@ completa.
 Con un panel abierto solo funcionan sus teclas: `q` o `esc` lo cierran. Los atajos se cambian en
 `[keybindings]` de `config.toml` y se aplican en caliente.
 
+La interfaz está en español e inglés: por defecto sigue el idioma del sistema (español si el locale
+es español; si no, inglés). Para fijarlo, `language = "es"` o `"en"` en `config.toml`, o la variable
+`ANTEA_LANG=es`.
+
 ### CLI
 
 ```sh

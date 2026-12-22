@@ -4,6 +4,11 @@
 # Todas las claves son opcionales: un archivo vacío equivale a los valores por
 # defecto que se muestran aquí. Los cambios se aplican en caliente al guardar.
 
+# Idioma de la interfaz gráfica: "auto" (según el sistema: español si el
+# locale es español; si no, inglés), "es" o "en". Se aplica al arrancar; la
+# variable de entorno ANTEA_LANG tiene prioridad.
+# language = "auto"
+
 # Perfil cuyas opciones se aplican sobre [mpv_options] (clave de [profiles]).
 # active_profile = "calidad"
 

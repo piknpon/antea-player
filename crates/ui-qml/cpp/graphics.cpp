@@ -1,5 +1,7 @@
 #include "graphics.h"
 
+#include <QtCore/QLocale>
+#include <QtCore/QTranslator>
 #include <QtGui/QGuiApplication>
 #include <QtGui/qguiapplication_platform.h>
 #include <QtQuick/QQuickWindow>
@@ -32,6 +34,18 @@ std::size_t x11_display()
         return reinterpret_cast<std::size_t>(x11->display());
 #endif
     return 0;
+}
+
+bool install_translator(int language)
+{
+    const bool spanish = language == 1
+        || (language == 0 && QLocale::system().language() == QLocale::Spanish);
+    if (spanish)
+        return false; // idioma fuente de los qsTr
+    static QTranslator translator;
+    if (!translator.load(QStringLiteral(":/qt/qml/org/antea/player/i18n/antea-player_en.qm")))
+        return false;
+    return QCoreApplication::installTranslator(&translator);
 }
 
 } // namespace antea

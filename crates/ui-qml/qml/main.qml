@@ -27,7 +27,7 @@ Window {
         const names = {
             "Space": qsTr("espacio"), "Left": "←", "Right": "→", "Up": "↑", "Down": "↓",
             "Tab": "tab", "Esc": "esc", "Return": "enter", "Enter": "enter",
-            "Backspace": "retroceso", "PgUp": "re pág", "PgDown": "av pág"
+            "Backspace": qsTr("retroceso"), "PgUp": qsTr("re pág"), "PgDown": qsTr("av pág")
         };
         return sequence.split("+").map(part => names[part] ?? part.toLowerCase()).join("+");
     }
@@ -45,6 +45,18 @@ Window {
         for (const action in map)
             map[action].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
         keyMap = map;
+    }
+
+    /// Motivos de error habituales de mpv (en inglés) en el idioma de la interfaz.
+    function errorReason(message) {
+        const known = {
+            "unrecognized file format": qsTr("formato no reconocido"),
+            "loading failed": qsTr("no se pudo abrir el archivo"),
+            "nothing to play": qsTr("no contiene audio ni video"),
+            "audio output initialization failed": qsTr("no se pudo iniciar la salida de audio"),
+            "video output initialization failed": qsTr("no se pudo iniciar la salida de video")
+        };
+        return known[message] ?? message;
     }
 
     /// Texto de tooltip: «Acción  tecla».
@@ -439,7 +451,7 @@ Window {
             resumeNotice.show(position);
         }
         function onPlaybackFailed(file, message) {
-            errorNotice.show(file, message);
+            errorNotice.show(file, root.errorReason(message));
         }
         function onShutdownFinished() {
             root.shutdownDone = true;

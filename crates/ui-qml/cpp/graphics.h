@@ -16,4 +16,10 @@ std::size_t wayland_display();
 // `Display*` de Xlib de la QGuiApplication como dirección (0 si no es X11).
 std::size_t x11_display();
 
+// Instala la traducción de la interfaz. `language`: 0 según el sistema (español
+// si el locale es español; si no, inglés), 1 español (idioma fuente), 2 inglés.
+// Devuelve true si instaló una. Llamar con la QGuiApplication creada y antes de
+// cargar el QML.
+bool install_translator(int language);
+
 } // namespace antea

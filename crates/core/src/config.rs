@@ -28,6 +28,34 @@ pub struct Config {
     pub resume: ResumeSettings,
     /// Topes de cachés auxiliares.
     pub cache: CacheSettings,
+    /// Idioma de la interfaz gráfica (se aplica al arrancar).
+    pub language: Language,
+}
+
+/// Idioma de la interfaz. En TOML: `language = "auto"` (por defecto), `"es"` o `"en"`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Language {
+    /// Según el sistema: español si el locale es español; si no, inglés.
+    #[default]
+    Auto,
+    /// Español.
+    Es,
+    /// Inglés.
+    En,
+}
+
+impl Language {
+    /// Interpreta un valor (p. ej. de `ANTEA_LANG`): `es`, `es_ES.UTF-8`, `en`…
+    pub fn parse(value: &str) -> Option<Self> {
+        let lang = value.trim().to_ascii_lowercase();
+        match lang.get(..2) {
+            Some("es") => Some(Self::Es),
+            Some("en") => Some(Self::En),
+            _ if lang == "auto" => Some(Self::Auto),
+            _ => None,
+        }
+    }
 }
 
 impl Default for Config {
@@ -39,6 +67,7 @@ impl Default for Config {
             keybindings: default_keybindings(),
             resume: ResumeSettings::default(),
             cache: CacheSettings::default(),
+            language: Language::Auto,
         }
     }
 }
@@ -302,6 +331,18 @@ mod tests {
             .iter()
             .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
             .collect()
+    }
+
+    #[test]
+    fn language_values() {
+        assert_eq!(Language::parse("es"), Some(Language::Es));
+        assert_eq!(Language::parse("es_ES.UTF-8"), Some(Language::Es));
+        assert_eq!(Language::parse("EN"), Some(Language::En));
+        assert_eq!(Language::parse("auto"), Some(Language::Auto));
+        assert_eq!(Language::parse("fr"), None);
+        let config: Config = toml::from_str("language = \"en\"").unwrap();
+        assert_eq!(config.language, Language::En);
+        assert_eq!(Config::default().language, Language::Auto);
     }
 
     #[test]

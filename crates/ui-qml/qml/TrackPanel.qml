@@ -68,6 +68,15 @@ C.Popup {
         onAccepted: panel.player.loadSubtitle(selectedFile)
     }
 
+    /// «spa · Castellano · opus»; sin idioma ni título, «Pista 2 · opus».
+    function trackLabel(id, lang, title, codec, external) {
+        const parts = [lang, title, codec].filter(part => part.length > 0);
+        if (lang.length === 0 && title.length === 0)
+            parts.unshift(qsTr("Pista %1").arg(id));
+        const text = parts.join(" · ");
+        return external ? qsTr("%1 (externo)").arg(text) : text;
+    }
+
     function loadSubtitle() {
         close();
         subtitleDialog.open();
@@ -159,11 +168,14 @@ C.Popup {
                 delegate: ListRow {
                     required property int index
                     required property int trackId
-                    required property string label
+                    required property string lang
+                    required property string title
+                    required property string codec
+                    required property bool external
                     required property bool selected
 
                     Layout.fillWidth: true
-                    text: label
+                    text: panel.trackLabel(trackId, lang, title, codec, external)
                     current: selected
                     highlighted: panel.section === 0 && panel.cur === index
                     onActivated: {
@@ -213,11 +225,14 @@ C.Popup {
                 delegate: ListRow {
                     required property int index
                     required property int trackId
-                    required property string label
+                    required property string lang
+                    required property string title
+                    required property string codec
+                    required property bool external
                     required property bool selected
 
                     Layout.fillWidth: true
-                    text: label
+                    text: panel.trackLabel(trackId, lang, title, codec, external)
                     current: selected
                     highlighted: panel.section === 1 && panel.cur === index + 1
                     onActivated: {

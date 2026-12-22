@@ -11,6 +11,7 @@ let
     qtdeclarative
     qtsvg # iconos SVG de la interfaz (plugin imageformats/qsvg)
     qtwayland
+    qttools # lupdate/lrelease (traducciones de la interfaz)
   ]);
 in
 pkgs.mkShell {

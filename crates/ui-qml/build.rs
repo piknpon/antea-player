@@ -4,7 +4,8 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use cxx_qt_build::{CxxQtBuilder, QmlFile, QmlModule};
+use cxx_qt_build::{CxxQtBuilder, QResource, QResources, QmlFile, QmlModule};
+use qt_build_utils::QResourceFile;
 
 /// Iconos SVG (DESIGN.md §6), en `qrc:/qt/qml/org/antea/player/qml/icons/`.
 const ICONS: &[&str] = &[
@@ -69,6 +70,18 @@ fn main() {
             "cpp/idleinhibit.h",
             "cpp/idleinhibit.cpp",
         ]);
+
+    // Traducción al inglés (el español es el idioma fuente de los `qsTr`).
+    match translations(&out_dir) {
+        Ok(qm) => {
+            builder = builder.qrc_resources(QResources::new().resource(
+                QResource::new().file(QResourceFile::new(qm).alias("i18n/antea-player_en.qm")),
+            ));
+        }
+        Err(reason) => {
+            println!("cargo::warning=interfaz solo en español: {reason}");
+        }
+    }
 
     // Inhibidor de inactividad por Wayland (idle-inhibit-unstable-v1). Si falta
     // algo (wayland-client, wayland-protocols, wayland-scanner o las cabeceras
@@ -152,18 +165,44 @@ fn wayland_idle_inhibit(out_dir: &Path) -> Result<WaylandSupport, String> {
     })
 }
 
+/// Compila `i18n/antea-player_en.ts` con `lrelease` y devuelve el `.qm`.
+fn translations(out_dir: &Path) -> Result<PathBuf, String> {
+    let ts = Path::new("i18n/antea-player_en.ts");
+    println!("cargo::rerun-if-changed={}", ts.display());
+    let lrelease = qmake_query("QT_INSTALL_BINS")
+        .map(|bins| Path::new(&bins).join("lrelease"))
+        .ok()
+        .filter(|path| path.is_file())
+        .unwrap_or_else(|| PathBuf::from("lrelease"));
+    let qm = out_dir.join("antea-player_en.qm");
+    let status = Command::new(&lrelease)
+        .arg("-silent")
+        .arg(ts)
+        .arg("-qm")
+        .arg(&qm)
+        .status()
+        .map_err(|e| format!("{}: {e}", lrelease.display()))?;
+    if status.success() {
+        Ok(qm)
+    } else {
+        Err(format!("lrelease falló ({status})"))
+    }
+}
+
+/// `qmake -query VAR` (con `$QMAKE` o `qmake6`).
+fn qmake_query(var: &str) -> Result<String, String> {
+    let qmake = std::env::var("QMAKE").unwrap_or_else(|_| "qmake6".to_owned());
+    let output = Command::new(&qmake)
+        .args(["-query", var])
+        .output()
+        .map_err(|e| format!("{qmake}: {e}"))?;
+    Ok(String::from_utf8_lossy(&output.stdout).trim().to_owned())
+}
+
 /// `<QT_INSTALL_HEADERS>/<módulo>/<QT_VERSION>`, donde están `<módulo>/qpa/…`.
 fn qt_private_include(module: &str) -> Result<PathBuf, String> {
-    let qmake = std::env::var("QMAKE").unwrap_or_else(|_| "qmake6".to_owned());
-    let query = |var: &str| -> Result<String, String> {
-        let output = Command::new(&qmake)
-            .args(["-query", var])
-            .output()
-            .map_err(|e| format!("{qmake}: {e}"))?;
-        Ok(String::from_utf8_lossy(&output.stdout).trim().to_owned())
-    };
-    let headers = query("QT_INSTALL_HEADERS")?;
-    let version = query("QT_VERSION")?;
+    let headers = qmake_query("QT_INSTALL_HEADERS")?;
+    let version = qmake_query("QT_VERSION")?;
     let dir = Path::new(&headers).join(module).join(&version);
     if dir
         .join(module)

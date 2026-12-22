@@ -14,6 +14,7 @@ mod video;
 use std::process::ExitCode;
 use std::time::Duration;
 
+use antea_core::ports::ConfigStore;
 use cxx_qt_lib::{QGuiApplication, QQmlApplicationEngine, QUrl};
 
 const MAIN_QML: &str = "qrc:/qt/qml/org/antea/player/qml/main.qml";
@@ -51,6 +52,10 @@ fn main() -> ExitCode {
     bridge::graphics::force_opengl();
 
     let mut app = QGuiApplication::new();
+    let language =
+        app::context().map_or_else(Default::default, |ctx| ctx.config.current().language);
+    let translated = bridge::graphics::install_translator(language);
+    tracing::debug!(translated, "traducción de la interfaz");
     let mut qml = QQmlApplicationEngine::new();
     if let Some(qml) = qml.as_mut() {
         qml.load(&QUrl::from(MAIN_QML));
