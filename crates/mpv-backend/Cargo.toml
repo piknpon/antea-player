@@ -11,6 +11,10 @@ publish.workspace = true
 antea-core.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
+tokio = { workspace = true, features = ["sync"] }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["sync", "rt-multi-thread", "macros", "time"] }
 
 [build-dependencies]
 bindgen.workspace = true

@@ -93,6 +93,7 @@ dependencies = [
  "bindgen",
  "pkg-config",
  "thiserror",
+ "tokio",
  "tracing",
 ]
 

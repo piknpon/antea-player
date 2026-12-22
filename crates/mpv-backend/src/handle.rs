@@ -108,6 +108,70 @@ impl MpvHandle {
         })
     }
 
+    /// Lee una propiedad como bytes (p. ej. `path`, que puede no ser UTF-8).
+    /// **Bloqueante:** solo para el hilo de eventos y tests.
+    pub(crate) fn get_property_bytes(&self, name: &str) -> Option<Vec<u8>> {
+        let c_name = cstring(name).ok()?;
+        // SAFETY: handle válido y `c_name` terminada en NUL durante la llamada;
+        // devuelve NULL o una cadena reservada por libmpv que liberamos abajo.
+        let raw = unsafe { sys::mpv_get_property_string(self.as_ptr(), c_name.as_ptr()) };
+        if raw.is_null() {
+            return None;
+        }
+        // SAFETY: `raw` no es NULL y apunta a una cadena C válida de libmpv.
+        let value = unsafe { CStr::from_ptr(raw) }.to_bytes().to_vec();
+        // SAFETY: `raw` lo reservó libmpv y no se usa después de liberarlo.
+        unsafe { sys::mpv_free(raw.cast()) };
+        Some(value)
+    }
+
+    /// Lee una propiedad `double`. **Bloqueante:** solo hilo de eventos y tests.
+    pub(crate) fn get_property_f64(&self, name: &str) -> Option<f64> {
+        let c_name = cstring(name).ok()?;
+        let mut value: f64 = 0.0;
+        // SAFETY: handle válido, `c_name` terminada en NUL y `value` es un
+        // `double` escribible, como exige `MPV_FORMAT_DOUBLE`.
+        let code = unsafe {
+            sys::mpv_get_property(
+                self.as_ptr(),
+                c_name.as_ptr(),
+                sys::MPV_FORMAT_DOUBLE,
+                (&raw mut value).cast(),
+            )
+        };
+        (code >= 0).then_some(value)
+    }
+
+    /// Suscribe cambios de una propiedad; llegan como `MPV_EVENT_PROPERTY_CHANGE`
+    /// con `reply_userdata = id`.
+    pub(crate) fn observe_property(
+        &self,
+        id: u64,
+        name: &str,
+        format: sys::mpv_format,
+    ) -> Result<()> {
+        let c_name = cstring(name)?;
+        // SAFETY: handle válido y `c_name` terminada en NUL durante la llamada
+        // (libmpv copia el nombre).
+        let code = unsafe { sys::mpv_observe_property(self.as_ptr(), id, c_name.as_ptr(), format) };
+        check(code, || format!("mpv_observe_property({name})"))
+    }
+
+    /// Pide los mensajes de log de mpv desde `level` (`warn`, `info`, …).
+    pub(crate) fn request_log_messages(&self, level: &str) -> Result<()> {
+        let c_level = cstring(level)?;
+        // SAFETY: handle válido y `c_level` terminada en NUL durante la llamada.
+        let code = unsafe { sys::mpv_request_log_messages(self.as_ptr(), c_level.as_ptr()) };
+        check(code, || format!("mpv_request_log_messages({level})"))
+    }
+
+    /// Despierta a `mpv_wait_event` (lo usa el apagado del hilo de eventos).
+    pub(crate) fn wakeup(&self) {
+        // SAFETY: handle válido; `mpv_wakeup` es thread-safe y no tiene más
+        // precondiciones.
+        unsafe { sys::mpv_wakeup(self.as_ptr()) }
+    }
+
     /// Puntero crudo para las llamadas FFI internas del crate. Nunca sale del
     /// crate ni sobrevive a `self`.
     pub(crate) fn as_ptr(&self) -> *mut sys::mpv_handle {
