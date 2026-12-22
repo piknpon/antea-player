@@ -6,5 +6,7 @@
 
 pub mod error;
 pub mod model;
+pub mod natural;
+pub mod playlist;
 
 pub use error::{Error, Result};
