@@ -46,6 +46,9 @@ pub struct PlaylistSnapshot {
     pub current: Option<usize>,
     /// Modo de repetición.
     pub repeat: RepeatMode,
+    /// La playlist terminó: el último archivo acabó y no hay siguiente
+    /// (se reinicia con cualquier carga nueva).
+    pub finished: bool,
 }
 
 /// Flujos que produce [`PlayerService::start`].
@@ -85,6 +88,8 @@ struct Session {
     /// Escaneo de la carpeta del último `open`.
     scan: Option<CancellationToken>,
     pending_resume: Option<PendingResume>,
+    /// Ver [`PlaylistSnapshot::finished`].
+    finished: bool,
 }
 
 impl Session {
@@ -94,6 +99,7 @@ impl Session {
             len: self.playlist.len(),
             current: self.playlist.current_index(),
             repeat: self.playlist.repeat(),
+            finished: self.finished,
         }
     }
 }
@@ -194,7 +200,12 @@ impl PlayerService {
         drop(session);
 
         self.inner.playlist_tx.send_replace(snapshot);
-        if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
+        // Las URL (`av://`, `http://`…) no tienen carpeta que escanear.
+        let is_url = path.to_str().is_some_and(|s| s.contains("://"));
+        if let Some(dir) = path
+            .parent()
+            .filter(|d| !is_url && !d.as_os_str().is_empty())
+        {
             self.inner.spawn_scan(dir.to_path_buf(), scan);
         }
         Ok(())
@@ -253,10 +264,18 @@ impl PlayerService {
             PlayerEvent::FileLoaded { path, duration } => self.inner.file_loaded(path, *duration),
             PlayerEvent::EndOfFile { reason } => {
                 self.inner.file_ended();
-                if *reason == EndReason::Eof {
-                    if let Err(err) = self.on_end_of_file() {
-                        tracing::warn!(%err, "no se pudo cargar el siguiente ítem");
-                    }
+                let advanced = match reason {
+                    EndReason::Eof => Some(self.on_end_of_file()),
+                    // Archivo ilegible: se salta (sin repetirlo aunque sea
+                    // `RepeatMode::One`); si es el único, la playlist termina.
+                    EndReason::Error if self.with_playlist(Playlist::len) > 1 => Some(self.next()),
+                    EndReason::Error => Some(Ok(None)),
+                    _ => None,
+                };
+                match advanced {
+                    Some(Ok(None)) => self.inner.mark_finished(),
+                    Some(Err(err)) => tracing::warn!(%err, "no se pudo cargar el siguiente ítem"),
+                    Some(Ok(Some(_))) | None => {}
                 }
             }
             _ => {}
@@ -281,6 +300,7 @@ impl Inner {
         self.ports
             .engine
             .send(PlayerCommand::Load(path.to_path_buf()))?;
+        session.finished = false;
         session.generation += 1;
         let resume = self.ports.config.current().resume;
         session.pending_resume = resume.enabled.then(|| PendingResume {
@@ -356,6 +376,15 @@ impl Inner {
     /// El archivo ya cargado terminó: un *resume* aún pendiente (lectura lenta)
     /// ya no tiene sentido. Si el pendiente es de un `Load` posterior (aún sin
     /// `FileLoaded`), se conserva.
+    fn mark_finished(&self) {
+        let mut session = lock(&self.session);
+        session.finished = true;
+        session.version += 1;
+        let snapshot = session.snapshot();
+        drop(session);
+        self.playlist_tx.send_replace(snapshot);
+    }
+
     fn file_ended(&self) {
         let mut session = lock(&self.session);
         if session

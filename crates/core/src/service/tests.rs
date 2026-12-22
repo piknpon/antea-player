@@ -387,3 +387,66 @@ async fn resume_disabled_does_nothing() {
         .iter()
         .all(|op| matches!(op, LibraryOp::Scan(_))));
 }
+
+#[tokio::test(start_paused = true)]
+async fn last_end_of_file_marks_playlist_finished() {
+    let f = fixture(InMemoryLibrary::new().with_folder("/v", &["1.mkv", "2.mkv"]));
+    let _streams = f.service.start().unwrap();
+    let mut playlist = f.service.subscribe_playlist();
+    f.service.open("/v/2.mkv").unwrap();
+    tokio::time::sleep(ms(10)).await;
+    assert!(!playlist.borrow_and_update().finished);
+    f.engine.emit(loaded("/v/2.mkv", 100)).await;
+    f.engine
+        .emit(PlayerEvent::EndOfFile {
+            reason: EndReason::Eof,
+        })
+        .await;
+    tokio::time::sleep(ms(10)).await;
+    assert!(playlist.borrow_and_update().finished);
+    // Volver a cargar algo reinicia la marca.
+    f.service.prev().unwrap();
+    assert!(!playlist.borrow_and_update().finished);
+}
+
+#[tokio::test(start_paused = true)]
+async fn urls_are_not_scanned() {
+    let f = fixture(InMemoryLibrary::new());
+    f.service.open("av://lavfi:testsrc").unwrap();
+    tokio::time::sleep(ms(10)).await;
+    assert!(f
+        .library
+        .ops()
+        .iter()
+        .all(|op| !matches!(op, LibraryOp::Scan(_))));
+    assert_eq!(f.service.with_playlist(Playlist::len), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn unreadable_files_are_skipped_or_finish() {
+    let f = fixture(InMemoryLibrary::new().with_folder("/v", &["1.mkv", "2.mkv"]));
+    let _streams = f.service.start().unwrap();
+    let playlist = f.service.subscribe_playlist();
+    f.service.set_repeat(RepeatMode::One);
+    f.service.open("/v/1.mkv").unwrap();
+    tokio::time::sleep(ms(10)).await;
+    let error = PlayerEvent::EndOfFile {
+        reason: EndReason::Error,
+    };
+    f.engine.emit(error.clone()).await;
+    let commands = f.engine.wait_for_commands(2).await;
+    assert_eq!(
+        commands[1],
+        load("/v/2.mkv"),
+        "se salta aunque sea RepeatMode::One"
+    );
+
+    let single = fixture(InMemoryLibrary::new());
+    let _streams = single.service.start().unwrap();
+    let playlist_single = single.service.subscribe_playlist();
+    single.service.open("av://roto").unwrap();
+    single.engine.emit(error).await;
+    tokio::time::sleep(ms(10)).await;
+    assert!(playlist_single.borrow().finished);
+    assert!(!playlist.borrow().finished);
+}

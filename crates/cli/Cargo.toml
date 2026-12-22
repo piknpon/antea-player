@@ -16,6 +16,8 @@ antea-core.workspace = true
 antea-mpv-backend.workspace = true
 antea-storage.workspace = true
 clap.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "macros", "signal", "sync", "time", "io-std", "io-util"] }
+tokio-util.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 
