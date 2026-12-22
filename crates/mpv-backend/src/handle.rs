@@ -1,6 +1,6 @@
 //! Envoltorio seguro (RAII) de `mpv_handle`.
 
-use std::ffi::{c_int, CStr, CString};
+use std::ffi::{c_char, c_int, CStr, CString};
 use std::ptr::NonNull;
 
 use crate::sys;
@@ -72,6 +72,42 @@ impl MpvHandle {
         Some(value)
     }
 
+    /// `mpv_command_async`: encola un comando sin bloquear; la respuesta llega
+    /// como `MPV_EVENT_COMMAND_REPLY` con `reply_userdata = id`.
+    pub(crate) fn command_async(&self, id: u64, args: &[CString]) -> Result<()> {
+        let mut argv: Vec<*const c_char> = args.iter().map(|a| a.as_ptr()).collect();
+        argv.push(std::ptr::null());
+        // SAFETY: handle válido; `argv` es un array de cadenas C válidas
+        // terminado en NULL que vive durante la llamada (libmpv lo copia).
+        let code = unsafe { sys::mpv_command_async(self.as_ptr(), id, argv.as_mut_ptr()) };
+        check(code, || format!("mpv_command_async({})", describe(args)))
+    }
+
+    /// `mpv_set_property_async` con `MPV_FORMAT_STRING`; la respuesta llega
+    /// como `MPV_EVENT_SET_PROPERTY_REPLY` con `reply_userdata = id`.
+    pub(crate) fn set_property_async(&self, id: u64, name: &CStr, value: &CStr) -> Result<()> {
+        let mut data: *const c_char = value.as_ptr();
+        // SAFETY: handle válido; `name` es una cadena C válida y `data` apunta a
+        // un `char*` válido durante la llamada, como exige `MPV_FORMAT_STRING`
+        // (libmpv copia el valor antes de volver).
+        let code = unsafe {
+            sys::mpv_set_property_async(
+                self.as_ptr(),
+                id,
+                name.as_ptr(),
+                sys::MPV_FORMAT_STRING,
+                (&raw mut data).cast(),
+            )
+        };
+        check(code, || {
+            format!(
+                "mpv_set_property_async({}={})",
+                name.to_string_lossy(),
+                value.to_string_lossy()
+            )
+        })
+    }
+
     /// Puntero crudo para las llamadas FFI internas del crate. Nunca sale del
     /// crate ni sobrevive a `self`.
     pub(crate) fn as_ptr(&self) -> *mut sys::mpv_handle {
@@ -86,6 +122,13 @@ impl Drop for MpvHandle {
         // así que no hay llamadas concurrentes; después no se vuelve a usar.
         unsafe { sys::mpv_terminate_destroy(self.as_ptr()) }
     }
+}
+
+fn describe(args: &[CString]) -> String {
+    args.iter()
+        .map(|a| a.to_string_lossy().into_owned())
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 /// Texto de un código `mpv_error`.

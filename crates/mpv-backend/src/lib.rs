@@ -5,6 +5,9 @@
 
 pub mod error;
 // TEMPORAL: lo usa `MpvEngine` (T02-07); hasta entonces solo los tests.
+// TEMPORAL: lo usa `MpvEngine` (T02-07); hasta entonces solo los tests.
+#[allow(dead_code)]
+mod commands;
 #[allow(dead_code)]
 mod handle;
 // TEMPORAL: lo usa `MpvEngine` (T02-07); hasta entonces solo los tests.
