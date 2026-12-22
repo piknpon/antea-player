@@ -81,12 +81,16 @@ fn run(cli: Cli) -> Result<(), CliError> {
         // `tracks` siempre inspecciona sin ventana ni audio.
         headless: cli.headless || matches!(cli.command, Command::Tracks { .. }),
     };
-    runtime.block_on(async move {
+    let result = runtime.block_on(async move {
         let app = App::build(&globals)?;
         match cli.command {
             Command::Play { file } => cmd::play::run(app, &file).await,
             Command::Tracks { file, json } => cmd::tracks::run(app, &file, json).await,
             Command::Probe { file } => cmd::probe::run(app, &file).await,
         }
-    })
+    });
+    // La lectura de stdin ocupa un hilo bloqueante que no termina solo: no
+    // esperar por él al cerrar.
+    runtime.shutdown_timeout(std::time::Duration::from_millis(200));
+    result
 }

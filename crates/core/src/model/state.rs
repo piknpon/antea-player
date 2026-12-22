@@ -69,6 +69,24 @@ impl PlaybackState {
         self.tracks_of(kind).find(|t| t.selected)
     }
 
+    /// Pista a seleccionar al "pasar a la siguiente" de un tipo: el `id`
+    /// siguiente al seleccionado, dando la vuelta. Para subtítulos, tras el
+    /// último se desactivan (`Some(None)`). `None` si no hay pistas de ese tipo.
+    pub fn next_track(&self, kind: TrackKind) -> Option<Option<i64>> {
+        let ids: Vec<i64> = self.tracks_of(kind).map(|t| t.id).collect();
+        if ids.is_empty() {
+            return None;
+        }
+        let current = self.selected(kind).map(|t| t.id);
+        let pos = current.and_then(|id| ids.iter().position(|&i| i == id));
+        Some(match (pos, kind) {
+            (None, _) => Some(ids[0]),
+            (Some(p), _) if p + 1 < ids.len() => Some(ids[p + 1]),
+            (Some(_), TrackKind::Sub) => None,
+            (Some(_), _) => Some(ids[0]),
+        })
+    }
+
     /// Reductor puro: aplica un evento del motor al estado.
     pub fn apply(&mut self, event: &PlayerEvent) {
         match event {
@@ -156,6 +174,39 @@ mod tests {
         assert_eq!(s.selected(TrackKind::Audio).map(|t| t.id), Some(2));
         assert_eq!(s.selected(TrackKind::Video).map(|t| t.id), Some(1));
         assert!(s.selected(TrackKind::Sub).is_none());
+    }
+
+    #[test]
+    fn next_track_cycles() {
+        let mut s = PlaybackState {
+            tracks: vec![
+                track(1, TrackKind::Audio, true),
+                track(2, TrackKind::Audio, false),
+                track(5, TrackKind::Sub, false),
+                track(6, TrackKind::Sub, true),
+            ],
+            ..PlaybackState::default()
+        };
+        assert_eq!(s.next_track(TrackKind::Audio), Some(Some(2)));
+        assert_eq!(
+            s.next_track(TrackKind::Sub),
+            Some(None),
+            "tras el último: desactivar"
+        );
+        assert_eq!(s.next_track(TrackKind::Video), None);
+        s.tracks[1].selected = true;
+        s.tracks[0].selected = false;
+        assert_eq!(
+            s.next_track(TrackKind::Audio),
+            Some(Some(1)),
+            "audio da la vuelta"
+        );
+        s.tracks[3].selected = false;
+        assert_eq!(
+            s.next_track(TrackKind::Sub),
+            Some(Some(5)),
+            "sin selección: el primero"
+        );
     }
 
     #[test]

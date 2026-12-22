@@ -414,6 +414,7 @@ impl Inner {
             return;
         };
         if let Some(position) = point.and_then(|p| policy.should_apply(&p, duration)) {
+            tracing::info!(position = ?position, "reanudando en el punto guardado");
             let seek = PlayerCommand::Seek(SeekTarget::Absolute(position));
             if let Err(err) = self.ports.engine.send(seek) {
                 tracing::warn!(%err, "no se pudo aplicar el punto de reproducción");
@@ -433,12 +434,21 @@ impl Inner {
                 }
             };
             let (result, ()) = tokio::join!(scan, consume);
-            if let Err(err) = result {
-                if !token.is_cancelled() {
+            match result {
+                Err(err) if !token.is_cancelled() => {
                     tracing::warn!(dir = %dir.display(), %err, "falló el escaneo de la carpeta");
                 }
+                Ok(()) if !token.is_cancelled() => {
+                    let items = inner.session_len();
+                    tracing::info!(dir = %dir.display(), items, "carpeta escaneada");
+                }
+                _ => {}
             }
         });
+    }
+
+    fn session_len(&self) -> usize {
+        lock(&self.session).playlist.len()
     }
 
     fn accept_batch(&self, token: &CancellationToken, batch: Vec<MediaItem>) {
