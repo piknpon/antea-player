@@ -25,6 +25,10 @@ tracing-subscriber = { version = "0.3", default-features = false, features = ["f
 clap = { version = "4", features = ["derive"] }
 toml = "0.8"
 
+# Build (mpv-backend)
+bindgen = "0.72"
+pkg-config = "0.3"
+
 [workspace.lints.rust]
 # `unsafe` prohibido por defecto; solo `crates/mpv-backend` lo permite (ver su Cargo.toml).
 unsafe_code = "deny"

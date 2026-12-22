@@ -4,5 +4,6 @@
 //! debe documentarse con un comentario `// SAFETY:`.
 
 pub mod error;
+mod sys;
 
 pub use error::{Error, Result};

@@ -12,6 +12,10 @@ antea-core.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
 
+[build-dependencies]
+bindgen.workspace = true
+pkg-config.workspace = true
+
 # Cargo no permite sobrescribir una sola lint del workspace: se replica la tabla
 # completa y se cambia `unsafe_code` a `allow` de forma explícita. Todo bloque
 # `unsafe` debe ir precedido de `// SAFETY:` (lo verifica scripts/check-arch.sh).
