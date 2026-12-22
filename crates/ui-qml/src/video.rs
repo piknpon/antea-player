@@ -122,6 +122,7 @@ struct RenderStats {
     window_start: Instant,
     in_window: u32,
     new_frames: u32,
+    video_frames: u64,
 }
 
 impl RenderStats {
@@ -131,6 +132,7 @@ impl RenderStats {
             window_start: Instant::now(),
             in_window: 0,
             new_frames: 0,
+            video_frames: 0,
         }
     }
 
@@ -140,6 +142,13 @@ impl RenderStats {
         self.new_frames += u32::from(new_frame);
         if self.total == 1 {
             tracing::info!(width, height, "primer frame de mpv dibujado en el FBO");
+        }
+        if new_frame {
+            self.video_frames += 1;
+            if self.video_frames == 1 {
+                // Marca para scripts/bench-startup.sh (tiempo hasta el primer frame).
+                tracing::info!(width, height, "primer frame de video presentado");
+            }
         }
         let elapsed = self.window_start.elapsed();
         if elapsed >= Duration::from_secs(1) {

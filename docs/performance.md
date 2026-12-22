@@ -1,0 +1,107 @@
+# Presupuestos de rendimiento
+
+"Potencia siendo pequeño" (spec §1) en cifras: objetivos, cómo se miden y
+los resultados en el hardware de referencia. Para reproducirlos:
+
+```sh
+nix-shell --run './scripts/bench-startup.sh 10'   # o ./scripts/bench-startup.sh 10 fuera de NixOS
+```
+
+El script compila en release y genera los fixtures con el codificador de mpv:
+un clip H.264 1080p30 con audio Opus de 1 s y otro de 20 s, una carpeta con
+1 archivo y otra con 500 (1 real + 499 enlaces duros). Corre con un entorno
+XDG aislado (sin config ni resume del usuario) y con `--no-resume`.
+
+## Objetivos
+
+| Presupuesto | Objetivo | Resultado | Estado |
+|---|---|---|---|
+| Primer frame de video en la GUI (arranque → `render()` con frame nuevo) | < 300 ms en local | 193 ms | ✅ |
+| Carga en la CLI headless (arranque → `FileLoaded`) | < 300 ms | 83 ms | ✅ |
+| Carpeta con 500 archivos frente a 1 (lazy loading, §3) | ± 10 % | CLI −2,4 % · GUI +0,0 % · hyperfine +0,3 % | ✅ |
+| Memoria de la GUI en reposo | < 150 MiB | PSS 112 MiB (VmRSS 194) | ✅ en PSS, ❌ en VmRSS |
+| Memoria de la GUI reproduciendo 1080p | < 150 MiB | PSS 162 MiB (VmRSS 245) | ❌, ver [T06-04](task/T06-04-memoria-gui.md) |
+| Memoria de la CLI headless reproduciendo 1080p | < 150 MiB | VmRSS 144 MiB (PSS 102) | ✅ |
+| Binario release | `lto = "thin"`, `codegen-units = 1`, `strip = true` | `lto` y `codegen-units` aplicados; `strip` llega en T06-03 | ⏳ |
+
+### Cómo se mide
+
+- **Marcas de tiempo:** las de los logs de `tracing` (UTC con µs), restadas
+  del instante de lanzamiento del proceso.
+  - CLI: `archivo cargado`, cuando llega `FileLoaded`.
+  - GUI: `primer frame de video presentado`, el primer `mpv_render_context_render`
+    con frame nuevo, en el hilo de render de Qt.
+- **Medianas:** se toma la mediana de 10 ejecuciones por caso.
+- **hyperfine:** mide la CLI de arranque a salida. Un ayudante envía `q` por
+  stdin en cuanto el archivo carga; sin eso, con 500 archivos la CLI
+  reproduciría la carpeta entera.
+- **Memoria:** de `/proc/<pid>/status` y `/proc/<pid>/smaps_rollup`; ver la
+  sección siguiente.
+  - GUI: 3 s después de arrancar sin archivo, o 6 s después de empezar a reproducir.
+  - CLI: 4 s después de empezar a reproducir.
+
+### Qué memoria cuenta
+
+`VmRSS` cuenta entera cada página residente de las bibliotecas compartidas.
+En la GUI, la mayor parte es del driver de GL, que comparten todos los
+procesos OpenGL del sistema:
+- `libLLVM` (≈ 40 MiB): Mesa radeonsi la usa para compilar shaders;
+- `libgallium` (≈ 18 MiB);
+- Qt (≈ 30 MiB).
+
+Por eso se dan tres cifras:
+
+- **VmRSS:** lo que muestra `top`. Sobrestima lo atribuible a la aplicación.
+- **PSS:** reparte cada página compartida entre los procesos que la usan. Es
+  la métrica del presupuesto.
+- **Anónima:** memoria propia del proceso: montón, pilas, buffers de mpv y de
+  Qt. Es lo que depende directamente de nuestro código.
+
+## Resultados (2026-12-22, 10 ejecuciones por caso, medianas)
+
+| Medida | 1 archivo | 500 archivos | Diferencia |
+|---|---|---|---|
+| CLI headless: arranque → `FileLoaded` | 83 ms | 81 ms | −2,4 % |
+| GUI: arranque → primer frame de video presentado | 193 ms | 193 ms | +0,0 % |
+
+### `antea-cli play --headless`: arranque → carga → salida con `q` (hyperfine)
+
+| Command | Mean Wall Time [ms] | Change |
+|:---|---:|---:|
+| `1 archivo` | 293.1 ± 4.4 | |
+| `500 archivos` | 293.8 ± 5.3 | +0.3% |
+
+El tiempo total incluye el apagado ordenado de mpv y del runtime, unos
+200 ms más que la carga.
+
+### Memoria
+
+| Proceso | VmRSS | PSS | Anónima |
+|---|---|---|---|
+| GUI en reposo (sin archivo) | 194.1 MiB | 112.4 MiB | 52.5 MiB |
+| GUI reproduciendo H.264 1080p30 | 244.9 MiB | 161.9 MiB | 96.3 MiB |
+| CLI headless reproduciendo H.264 1080p30 | 143.8 MiB | 101.5 MiB | 62.4 MiB |
+
+### Binarios release (sin `strip`)
+
+| Binario | Tamaño |
+|---|---|
+| antea-player | 6.0 MiB |
+| antea-cli | 4.0 MiB |
+
+Los dos enlazan dinámicamente con libmpv y Qt 6, que no cuentan en su tamaño.
+
+## Hardware de referencia
+
+| | |
+|---|---|
+| CPU | AMD Ryzen 5 8600G (6 núcleos / 12 hilos) |
+| GPU | Radeon 760M integrada (Mesa 26.3.2, radeonsi, OpenGL) |
+| RAM | 27 GiB disponibles para el sistema |
+| Sistema | NixOS 26.11, kernel 7.3.8, Wayland (niri) |
+| Bibliotecas | mpv 0.42.0 (libmpv 2.6), Qt 6.12.1 |
+| Decodificación | `hwdec=auto-safe` → `vaapi` en la GUI, `vaapi-copy` en headless |
+
+Los tiempos de la GUI incluyen crear la ventana en el compositor, con la
+sesión desbloqueada. Con la pantalla bloqueada, el compositor no entrega
+callbacks de frame y las cifras no son representativas.
