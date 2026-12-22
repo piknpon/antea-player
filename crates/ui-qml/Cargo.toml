@@ -13,8 +13,15 @@ path = "src/main.rs"
 
 [dependencies]
 antea-core.workspace = true
+cxx = "1"
+cxx-qt = "0.10"
+cxx-qt-lib = { version = "0.10", features = ["qt_gui", "qt_qml"] }
 tracing.workspace = true
 tracing-subscriber.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "sync", "time", "macros"] }
+
+[build-dependencies]
+cxx-qt-build = "0.10"
 
 [lints]
 workspace = true

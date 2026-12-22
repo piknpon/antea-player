@@ -21,16 +21,23 @@ Dependencias unidireccionales: `adapters -> core`, nunca al revés.
 - Rust estable (ver `rust-toolchain.toml`).
 - **libmpv ≥ API 2.0** con cabeceras y `mpv.pc`, más `pkg-config`.
 - **libclang** (lo usa `bindgen` para generar los bindings de libmpv).
+- **Qt 6** (`Core`, `Gui`, `Qml`, `Quick`, `OpenGL`) con `qmake6` y un compilador C++17, para
+  `crates/ui-qml` (cxx-qt localiza Qt con `qmake`; usa `QMAKE=/ruta/a/qmake6` si no está en el PATH).
 
 | Distro | Paquetes |
 |---|---|
-| Debian/Ubuntu | `libmpv-dev pkg-config libclang-dev` |
-| Fedora | `mpv-devel pkgconf clang-devel` |
-| Arch | `mpv pkgconf clang` |
+| Debian/Ubuntu | `libmpv-dev pkg-config libclang-dev qt6-base-dev qt6-declarative-dev qmake6 qml6-module-qtquick qml6-module-qtquick-window` |
+| Fedora | `mpv-devel pkgconf clang-devel qt6-qtbase-devel qt6-qtdeclarative-devel` |
+| Arch | `mpv pkgconf clang qt6-base qt6-declarative` |
 | NixOS / nix | `nix-shell` (usa el `shell.nix` del repositorio) |
 
 En NixOS, todas las órdenes de compilación se ejecutan dentro de `nix-shell`
-(p. ej. `nix-shell --run "cargo test --workspace"`).
+(p. ej. `nix-shell --run "cargo test --workspace"`). El `shell.nix` fusiona los módulos de Qt en
+un único prefijo (`qt6.env`) para que `qmake` los encuentre.
+
+La GUI fuerza el backend OpenGL de Qt Quick (mpv dibuja con OpenGL). Para comprobarlo:
+`QT_FORCE_STDERR_LOGGING=1 QSG_INFO=1 cargo run -p antea-ui-qml` debe mostrar
+`Creating QRhi with backend OpenGL`.
 
 ## Comprobaciones (obligatorias en cada PR)
 

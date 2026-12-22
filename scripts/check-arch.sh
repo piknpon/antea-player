@@ -13,6 +13,9 @@ cd "$ROOT"
 # (p. ej. el puente C++/cxx-qt estrictamente necesario de crates/ui-qml).
 # Rutas relativas a la raíz, una por línea; añadir aquí con justificación en el PR.
 UNSAFE_ALLOWLIST=(
+    # Puentes cxx/cxx-qt de la UI: la sintaxis exige `unsafe extern "C++"`.
+    crates/ui-qml/src/bridge/mod.rs
+    crates/ui-qml/src/bridge/graphics.rs
 )
 
 # Dependencias prohibidas en el árbol normal de `antea-core` (§2.1).
