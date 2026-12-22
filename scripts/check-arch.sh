@@ -16,6 +16,7 @@ UNSAFE_ALLOWLIST=(
     # Puentes cxx/cxx-qt de la UI: la sintaxis exige `unsafe extern "C++"`.
     crates/ui-qml/src/bridge/mod.rs
     crates/ui-qml/src/bridge/graphics.rs
+    crates/ui-qml/src/bridge/video.rs
 )
 
 # Dependencias prohibidas en el árbol normal de `antea-core` (§2.1).

@@ -1,4 +1,5 @@
-//! Compila el módulo QML `org.antea.player`, los puentes cxx/cxx-qt y el shim C++.
+//! Compila el módulo QML `org.antea.player`, los puentes cxx/cxx-qt y el C++
+//! mínimo de la superficie de video.
 
 use cxx_qt_build::{CxxQtBuilder, QmlModule};
 
@@ -8,7 +9,7 @@ fn main() {
         .qt_module("Quick")
         .qt_module("OpenGL")
         .include_dir("cpp")
-        .files(["src/bridge/graphics.rs"])
-        .cpp_file("cpp/graphics.cpp")
+        .files(["src/bridge/graphics.rs", "src/bridge/video.rs"])
+        .cpp_files(["cpp/graphics.cpp", "cpp/videoitem.h", "cpp/videoitem.cpp"])
         .build();
 }

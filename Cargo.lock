@@ -121,6 +121,7 @@ name = "antea-ui-qml"
 version = "0.1.0"
 dependencies = [
  "antea-core",
+ "antea-mpv-backend",
  "cxx",
  "cxx-qt",
  "cxx-qt-build",

@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Window
+import org.antea.player
 
 Window {
     id: root
@@ -8,4 +9,9 @@ Window {
     visible: true
     color: "black"
     title: "antea-player"
+
+    MpvVideoItem {
+        id: video
+        anchors.fill: parent
+    }
 }
