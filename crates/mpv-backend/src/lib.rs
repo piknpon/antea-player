@@ -15,6 +15,9 @@ mod events;
 mod handle;
 // TEMPORAL: lo usa `MpvEngine` (T02-07); hasta entonces solo los tests.
 #[allow(dead_code)]
+mod node;
+// TEMPORAL: lo usa `MpvEngine` (T02-07); hasta entonces solo los tests.
+#[allow(dead_code)]
 mod settings;
 mod sys;
 

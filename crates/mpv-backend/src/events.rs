@@ -16,6 +16,7 @@ use tokio::sync::mpsc::error::TrySendError;
 
 use crate::commands::Dispatcher;
 use crate::handle::{error_string, MpvHandle};
+use crate::node;
 use crate::sys;
 use crate::Result;
 
@@ -292,8 +293,17 @@ fn property_change(id: u64, prop: &sys::mpv_event_property) -> Option<PlayerEven
                 value.filter(|v| !v.is_empty() && v != "no"),
             ))
         }
-        // El parseo de `track-list` llega en T02-06.
-        Observed::TrackList => None,
+        Observed::TrackList => {
+            let tracks = if available {
+                // SAFETY: formato NODE solicitado y `data` no nulo → `*const mpv_node`
+                // válido durante el evento; `from_raw` lo copia antes de volver.
+                let tree = unsafe { node::Node::from_raw(&*prop.data.cast::<sys::mpv_node>()) };
+                node::tracks_from_node(&tree)
+            } else {
+                Vec::new()
+            };
+            Some(PlayerEvent::TracksChanged(tracks))
+        }
         Observed::EofReached => {
             tracing::trace!(available, "eof-reached cambió");
             None
@@ -451,5 +461,24 @@ mod tests {
             last = Some(event);
         }
         assert_eq!(last, Some(PlayerEvent::Shutdown));
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 1)]
+    async fn lavfi_sine_reports_an_audio_track() {
+        let (_thread, dispatcher, mut rx) = start();
+        let load = PlayerCommand::Load("av://lavfi:sine=duration=1".into());
+        dispatcher.dispatch(&translate(&load), "Load").unwrap();
+        // La primera `track-list` llega antes de que mpv seleccione la pista.
+        let selected_audio = |e: &PlayerEvent| match e {
+            PlayerEvent::TracksChanged(tracks) => tracks
+                .iter()
+                .any(|t| t.kind == antea_core::model::TrackKind::Audio && t.selected),
+            _ => false,
+        };
+        let events = collect_until(&mut rx, selected_audio).await;
+        let Some(PlayerEvent::TracksChanged(tracks)) = events.last() else {
+            unreachable!()
+        };
+        assert_eq!(tracks[0].codec.as_deref(), Some("pcm_s16le"));
     }
 }
