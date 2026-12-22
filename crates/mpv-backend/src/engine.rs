@@ -10,7 +10,7 @@ use tokio::sync::mpsc;
 use crate::commands::{translate, Dispatcher};
 use crate::events::EventThread;
 use crate::handle::MpvHandle;
-use crate::render::{GetProcAddress, RenderHandle};
+use crate::render::{GetProcAddress, NativeDisplay, RenderHandle};
 use crate::settings::{EngineMode, MpvSettings};
 
 /// Motor de reproducción basado en libmpv.
@@ -75,6 +75,7 @@ impl MpvEngine {
     pub fn create_render_handle(
         &self,
         get_proc_address: GetProcAddress,
+        display: NativeDisplay,
     ) -> antea_core::Result<RenderHandle> {
         if self.mode() != EngineMode::Gui {
             return Err(antea_core::Error::InvalidInput(format!(
@@ -85,6 +86,7 @@ impl MpvEngine {
         Ok(RenderHandle::new(
             Arc::clone(&self.handle),
             get_proc_address,
+            display,
         )?)
     }
 

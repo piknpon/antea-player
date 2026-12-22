@@ -16,5 +16,5 @@ mod sys;
 
 pub use engine::MpvEngine;
 pub use error::{Error, Result};
-pub use render::{GetProcAddress, RenderHandle, UpdateCallback};
+pub use render::{GetProcAddress, NativeDisplay, RenderHandle, UpdateCallback};
 pub use settings::EngineMode;

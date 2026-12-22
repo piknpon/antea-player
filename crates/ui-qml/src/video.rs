@@ -87,7 +87,14 @@ impl VideoRenderer {
                 .map_or(0, crate::bridge::video::gl_proc_address);
             std::ptr::with_exposed_provenance_mut::<c_void>(address)
         });
-        match engine.create_render_handle(get_proc_address) {
+        // Sin display nativo, mpv no puede compartir los frames de VA-API con
+        // OpenGL y recurre a `vaapi-copy` (GPU → CPU → GPU).
+        let native = crate::bridge::graphics::native_display();
+        tracing::debug!(
+            sistema = native.kind(),
+            "display nativo para la interop de hwdec"
+        );
+        match engine.create_render_handle(get_proc_address, native) {
             Ok(mut handle) => {
                 if let Some(notifier) = self.notifier.take() {
                     // Hilo de mpv: solo encola `update()` en el hilo de GUI.

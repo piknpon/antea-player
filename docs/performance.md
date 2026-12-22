@@ -16,12 +16,12 @@ XDG aislado (sin config ni resume del usuario) y con `--no-resume`.
 
 | Presupuesto | Objetivo | Resultado | Estado |
 |---|---|---|---|
-| Primer frame de video en la GUI (arranque → `render()` con frame nuevo) | < 300 ms en local | 193 ms | ✅ |
-| Carga en la CLI headless (arranque → `FileLoaded`) | < 300 ms | 83 ms | ✅ |
-| Carpeta con 500 archivos frente a 1 (lazy loading, §3) | ± 10 % | CLI −2,4 % · GUI +0,0 % · hyperfine +0,3 % | ✅ |
-| Memoria de la GUI en reposo | < 150 MiB | PSS 112 MiB (VmRSS 194) | ✅ en PSS, ❌ en VmRSS |
-| Memoria de la GUI reproduciendo 1080p | < 150 MiB | PSS 162 MiB (VmRSS 245) | ❌, ver [T06-04](task/T06-04-memoria-gui.md) |
-| Memoria de la CLI headless reproduciendo 1080p | < 150 MiB | VmRSS 144 MiB (PSS 102) | ✅ |
+| Primer frame de video en la GUI (arranque → `render()` con frame nuevo) | < 300 ms en local | 185 ms | ✅ |
+| Carga en la CLI headless (arranque → `FileLoaded`) | < 300 ms | 84 ms | ✅ |
+| Carpeta con 500 archivos frente a 1 (lazy loading, §3) | ± 10 % | CLI −3,6 % · GUI −0,5 % · hyperfine +0,8 % | ✅ |
+| Memoria de la GUI en reposo | < 150 MiB | PSS 111 MiB (VmRSS 195) | ✅ en PSS, ❌ en VmRSS |
+| Memoria de la GUI reproduciendo 1080p | < 150 MiB | PSS 144 MiB (VmRSS 229) | ✅ desde [T06-04](task/T06-04-memoria-gui.md) (antes 162 MiB) |
+| Memoria de la CLI headless reproduciendo 1080p | < 150 MiB | VmRSS 144 MiB (PSS 101) | ✅ |
 | Binario release | `lto = "thin"`, `codegen-units = 1`, `strip = true` | aplicados (T06-03): GUI 4,6 MiB, CLI 3,2 MiB | ✅ |
 
 ### Cómo se mide
@@ -57,19 +57,19 @@ Por eso se dan tres cifras:
 - **Anónima:** memoria propia del proceso: montón, pilas, buffers de mpv y de
   Qt. Es lo que depende directamente de nuestro código.
 
-## Resultados (2026-12-22, 10 ejecuciones por caso, medianas)
+## Resultados (2026-12-22, tras T06-04; 10 ejecuciones por caso, medianas)
 
 | Medida | 1 archivo | 500 archivos | Diferencia |
 |---|---|---|---|
-| CLI headless: arranque → `FileLoaded` | 83 ms | 81 ms | −2,4 % |
-| GUI: arranque → primer frame de video presentado | 193 ms | 193 ms | +0,0 % |
+| CLI headless: arranque → `FileLoaded` | 84 ms | 81 ms | −3,6 % |
+| GUI: arranque → primer frame de video presentado | 185 ms | 184 ms | −0,5 % |
 
 ### `antea-cli play --headless`: arranque → carga → salida con `q` (hyperfine)
 
 | Command | Mean Wall Time [ms] | Change |
 |:---|---:|---:|
-| `1 archivo` | 293.1 ± 4.4 | |
-| `500 archivos` | 293.8 ± 5.3 | +0.3% |
+| `1 archivo` | 293.1 ± 4.0 | |
+| `500 archivos` | 295.4 ± 5.9 | +0.8% |
 
 El tiempo total incluye el apagado ordenado de mpv y del runtime, unos
 200 ms más que la carga.
@@ -78,9 +78,15 @@ El tiempo total incluye el apagado ordenado de mpv y del runtime, unos
 
 | Proceso | VmRSS | PSS | Anónima |
 |---|---|---|---|
-| GUI en reposo (sin archivo) | 194.1 MiB | 112.4 MiB | 52.5 MiB |
-| GUI reproduciendo H.264 1080p30 | 244.9 MiB | 161.9 MiB | 96.3 MiB |
-| CLI headless reproduciendo H.264 1080p30 | 143.8 MiB | 101.5 MiB | 62.4 MiB |
+| GUI en reposo (sin archivo) | 194.9 MiB | 111.3 MiB | 52.8 MiB |
+| GUI reproduciendo H.264 1080p30 | 228.6 MiB | 143.5 MiB | 79.6 MiB |
+| CLI headless reproduciendo H.264 1080p30 | 143.8 MiB | 101.1 MiB | 62.4 MiB |
+
+Antes de T06-04 la GUI reproduciendo ocupaba 244,9 MiB de VmRSS, 161,9 MiB de PSS
+y 96,3 MiB de memoria anónima. Sin el display nativo, mpv no podía usar la interop
+VA-API ↔ OpenGL y decodificaba con `vaapi-copy`: bajaba cada frame a la CPU y
+lo volvía a subir. Con `vaapi` directo los frames no salen de la GPU (§1), y
+además se ahorra memoria y CPU. Detalle en [T06-04](task/T06-04-memoria-gui.md).
 
 ### Binarios release
 

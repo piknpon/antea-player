@@ -28,7 +28,7 @@ trae `clap_derive`. Ninguno llega al código de ejecución de `antea-core`.
 | Arranque instantáneo | `docs/performance.md`: primer frame 193 ms; carga en CLI 83 ms | ✅ |
 | `hwdec=auto-safe` | `mpv-backend/src/settings.rs` (opción base, con test); `antea-cli probe` muestra `vaapi`/`vaapi-copy` (T04-02) | ✅ |
 | Pistas, playlist ligera, resume | T05-07, T05-08 y T05-10; tests de `core::service` y `storage::resume` | ✅ |
-| Zero-copy: los frames nunca pasan por CPU en Rust ni por `QImage` | `ui-qml/cpp/videoitem.cpp`: `MpvRenderer` dibuja con `mpv_render_context_render` sobre el FBO de Qt (`video.rs: VideoRenderer::render`); `check-arch` §5 | ✅ |
+| Zero-copy: los frames nunca pasan por CPU en Rust ni por `QImage` | `ui-qml/cpp/videoitem.cpp`: `MpvRenderer` dibuja con `mpv_render_context_render` sobre el FBO de Qt (`video.rs: VideoRenderer::render`); `check-arch` §5. Corregido en T06-04: sin el display nativo, mpv no abría VA-API y usaba `vaapi-copy`, es decir, copia GPU → CPU → GPU dentro de mpv. Ahora el render context recibe el `wl_display` o `Display*` de Qt y el log de mpv confirma `Using hardware decoding (vaapi)` | ✅ |
 
 ## §2 Arquitectura hexagonal
 
@@ -98,7 +98,7 @@ interfaz. Es inicialización, no las llamadas a `mpv_command` o
 
 | Desvío | Tarea |
 |---|---|
-| Memoria de la GUI reproduciendo 1080p: PSS 162 MiB, por encima del presupuesto de 150 MiB (§1, "potencia siendo pequeño") | [T06-04](task/T06-04-memoria-gui.md) |
+| ~~Memoria de la GUI reproduciendo 1080p: PSS 162 MiB, por encima del presupuesto de 150 MiB~~: resuelto, PSS 144 MiB (causa: `vaapi-copy` por falta del display nativo) | [T06-04](task/T06-04-memoria-gui.md) ✅ |
 | ~~`strip = true` aún no está en `[profile.release]`~~: resuelto en T06-03 | T06-03 ✅ |
 
 No hay desvíos abiertos en §2, §3 ni §4.

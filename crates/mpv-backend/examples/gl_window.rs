@@ -13,7 +13,7 @@ use std::sync::Mutex;
 use antea_core::config::Config;
 use antea_core::model::{PlayerCommand, PlayerEvent};
 use antea_core::ports::PlaybackEngine;
-use antea_mpv_backend::{EngineMode, MpvEngine};
+use antea_mpv_backend::{EngineMode, MpvEngine, NativeDisplay};
 use sdl2::event::Event;
 use sdl2::video::GLProfile;
 
@@ -36,11 +36,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let engine = MpvEngine::new(&Config::default(), EngineMode::Gui)?;
     let mut events = engine.take_events()?;
-    let mut render = engine.create_render_handle(Box::new(|name| {
-        // SAFETY: `name` es una cadena C válida y el contexto GL de SDL está
-        // actual en este hilo mientras mpv resuelve funciones.
-        unsafe { sdl2::sys::SDL_GL_GetProcAddress(name.as_ptr()) }
-    }))?;
+    let mut render = engine.create_render_handle(
+        Box::new(|name| {
+            // SAFETY: `name` es una cadena C válida y el contexto GL de SDL está
+            // actual en este hilo mientras mpv resuelve funciones.
+            unsafe { sdl2::sys::SDL_GL_GetProcAddress(name.as_ptr()) }
+        }),
+        // Ejemplo mínimo: sin display nativo (hwdec con copia si lo hay).
+        NativeDisplay::NONE,
+    )?;
 
     let event_subsystem = sdl.event()?;
     event_subsystem.register_custom_event::<Redraw>()?;

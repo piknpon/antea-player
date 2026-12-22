@@ -32,6 +32,77 @@ pub type GetProcAddress = Box<dyn Fn(&CStr) -> *mut c_void + Send>;
 /// Se invoca (desde cualquier hilo) cuando mpv tiene un frame nuevo.
 pub type UpdateCallback = Box<dyn Fn() + Send + Sync>;
 
+/// Conexión con el sistema de ventanas de la aplicación anfitriona.
+///
+/// mpv la necesita para la interop de hwdec: con un `wl_display` (Wayland) o
+/// un `Display*` (X11) abre su display de VA-API y comparte los frames
+/// decodificados con OpenGL mediante dmabuf/EGL, sin salir de la GPU. Sin ella
+/// recurre a `vaapi-copy`: cada frame baja a la CPU y vuelve a subir.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct NativeDisplay(DisplayKind);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+enum DisplayKind {
+    #[default]
+    None,
+    Wayland(*mut c_void),
+    X11(*mut c_void),
+}
+
+impl NativeDisplay {
+    /// Sin display: mpv usará hwdec con copia (o software).
+    pub const NONE: Self = Self(DisplayKind::None);
+
+    /// `wl_display*` de la aplicación (`MPV_RENDER_PARAM_WL_DISPLAY`).
+    ///
+    /// # Safety
+    /// `display` debe ser NULL o un `wl_display*` válido que siga vivo mientras
+    /// exista el [`RenderHandle`] creado con él (p. ej. el de Qt, que vive tanto
+    /// como la `QGuiApplication`).
+    pub unsafe fn wayland(display: *mut c_void) -> Self {
+        Self(if display.is_null() {
+            DisplayKind::None
+        } else {
+            DisplayKind::Wayland(display)
+        })
+    }
+
+    /// `Display*` de Xlib de la aplicación (`MPV_RENDER_PARAM_X11_DISPLAY`).
+    ///
+    /// # Safety
+    /// Igual que [`wayland`](Self::wayland), con un `Display*` de Xlib.
+    pub unsafe fn x11(display: *mut c_void) -> Self {
+        Self(if display.is_null() {
+            DisplayKind::None
+        } else {
+            DisplayKind::X11(display)
+        })
+    }
+
+    /// Nombre del sistema de ventanas (para trazas).
+    pub fn kind(&self) -> &'static str {
+        match self.0 {
+            DisplayKind::None => "ninguno",
+            DisplayKind::Wayland(_) => "wayland",
+            DisplayKind::X11(_) => "x11",
+        }
+    }
+
+    fn param(self) -> Option<sys::mpv_render_param> {
+        match self.0 {
+            DisplayKind::None => None,
+            DisplayKind::Wayland(display) => Some(sys::mpv_render_param {
+                type_: sys::MPV_RENDER_PARAM_WL_DISPLAY,
+                data: display,
+            }),
+            DisplayKind::X11(display) => Some(sys::mpv_render_param {
+                type_: sys::MPV_RENDER_PARAM_X11_DISPLAY,
+                data: display,
+            }),
+        }
+    }
+}
+
 /// Contexto de render OpenGL de mpv. No es `Clone` ni `Sync`.
 pub struct RenderHandle {
     ctx: NonNull<sys::mpv_render_context>,
@@ -54,7 +125,12 @@ unsafe impl Send for RenderHandle {}
 impl RenderHandle {
     /// Crea el contexto de render (`MPV_RENDER_API_TYPE_OPENGL`, control
     /// avanzado). Requiere `vo=libmpv` y el contexto GL actual en este hilo.
-    pub(crate) fn new(handle: Arc<MpvHandle>, get_proc_address: GetProcAddress) -> Result<Self> {
+    /// `display` habilita la interop de hwdec sin copia (ver [`NativeDisplay`]).
+    pub(crate) fn new(
+        handle: Arc<MpvHandle>,
+        get_proc_address: GetProcAddress,
+        display: NativeDisplay,
+    ) -> Result<Self> {
         let get_proc_address: Box<GetProcAddress> = Box::new(get_proc_address);
         let mut init = sys::mpv_opengl_init_params {
             get_proc_address: Some(get_proc_address_trampoline),
@@ -63,7 +139,7 @@ impl RenderHandle {
                 .cast(),
         };
         let mut advanced_control: c_int = 1;
-        let mut params = [
+        let mut params = vec![
             sys::mpv_render_param {
                 type_: sys::MPV_RENDER_PARAM_API_TYPE,
                 data: sys::MPV_RENDER_API_TYPE_OPENGL.as_ptr().cast_mut().cast(),
@@ -76,18 +152,20 @@ impl RenderHandle {
                 type_: sys::MPV_RENDER_PARAM_ADVANCED_CONTROL,
                 data: (&raw mut advanced_control).cast(),
             },
-            sys::mpv_render_param {
-                type_: sys::MPV_RENDER_PARAM_INVALID,
-                data: ptr::null_mut(),
-            },
         ];
+        params.extend(display.param());
+        params.push(sys::mpv_render_param {
+            type_: sys::MPV_RENDER_PARAM_INVALID,
+            data: ptr::null_mut(),
+        });
         let mut ctx: *mut sys::mpv_render_context = ptr::null_mut();
         // SAFETY: handle válido (lo mantiene el Arc); `params` es un array
         // terminado en `MPV_RENDER_PARAM_INVALID` cuyos datos (`init`,
         // `advanced_control`, la cadena del tipo de API) viven durante la
         // llamada; `get_proc_address_ctx` apunta a una closure en caja que
-        // guardamos en `Self` y sobrevive al contexto. El contexto GL está
-        // actual en este hilo (precondición documentada).
+        // guardamos en `Self` y sobrevive al contexto. El display nativo, si
+        // lo hay, sobrevive al contexto (contrato de `NativeDisplay`). El
+        // contexto GL está actual en este hilo (precondición documentada).
         let code = unsafe {
             sys::mpv_render_context_create(&raw mut ctx, handle.as_ptr(), params.as_mut_ptr())
         };
@@ -224,4 +302,32 @@ unsafe extern "C" fn update_trampoline(ctx: *mut c_void) {
     // `set_update_callback`, vivo hasta después de `mpv_render_context_free`.
     let callback = unsafe { &*ctx.cast_const().cast::<UpdateCallback>() };
     let _ = catch_unwind(AssertUnwindSafe(callback));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn native_display_params() {
+        assert_eq!(NativeDisplay::NONE.param().map(|p| p.type_), None);
+        assert_eq!(NativeDisplay::default(), NativeDisplay::NONE);
+        let mut fake = 0u8;
+        let address: *mut c_void = (&raw mut fake).cast();
+        // SAFETY: solo se construye el parámetro; nadie desreferencia el puntero.
+        let wayland = unsafe { NativeDisplay::wayland(address) };
+        let param = wayland.param().expect("parámetro de Wayland");
+        assert_eq!(param.type_, sys::MPV_RENDER_PARAM_WL_DISPLAY);
+        assert_eq!(param.data, address);
+        assert_eq!(wayland.kind(), "wayland");
+        // SAFETY: ídem.
+        let x11 = unsafe { NativeDisplay::x11(address) };
+        assert_eq!(
+            x11.param().map(|p| p.type_),
+            Some(sys::MPV_RENDER_PARAM_X11_DISPLAY)
+        );
+        // SAFETY: NULL es válido y equivale a no tener display.
+        let null = unsafe { NativeDisplay::wayland(ptr::null_mut()) };
+        assert_eq!(null, NativeDisplay::NONE);
+    }
 }
