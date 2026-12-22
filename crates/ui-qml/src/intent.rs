@@ -33,6 +33,8 @@ pub enum UiIntent {
         id: Option<i64>,
     },
     LoadExternalSub(PathBuf),
+    /// Pasa a la siguiente pista del tipo (los subtítulos pasan por "desactivados").
+    CycleTrack(TrackKind),
 }
 
 /// Encola una orden sin bloquear; si la cola está llena la descarta con `warn!`.
@@ -90,6 +92,18 @@ async fn execute(
         UiIntent::SeekRelative(delta) => PlayerCommand::Seek(SeekTarget::Relative(delta)),
         UiIntent::SetVolume(v) => PlayerCommand::set_volume(v),
         UiIntent::SelectTrack { kind, id } => PlayerCommand::SelectTrack { kind, id },
+        UiIntent::CycleTrack(kind) => {
+            let state = antea_core::model::PlaybackState {
+                tracks: crate::app::context()
+                    .map(|ctx| ctx.tracks.borrow().clone())
+                    .unwrap_or_default(),
+                ..antea_core::model::PlaybackState::default()
+            };
+            match state.next_track(kind) {
+                Some(id) => PlayerCommand::SelectTrack { kind, id },
+                None => return Ok(()),
+            }
+        }
         UiIntent::LoadExternalSub(path) => {
             let path = canonical_media_path(&path).await;
             // Recarga en caliente si el archivo se edita mientras se reproduce.

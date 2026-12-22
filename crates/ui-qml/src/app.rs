@@ -74,8 +74,6 @@ impl ConfigStore for GuiConfig {
 pub struct GuiContext {
     pub intents: mpsc::Sender<UiIntent>,
     pub service: PlayerService,
-    // TEMPORAL: lo usan los atajos recargables (T05-09).
-    #[allow(dead_code)]
     pub config: Arc<TomlConfigStore>,
     pub runtime: Handle,
     pub cancel: CancellationToken,

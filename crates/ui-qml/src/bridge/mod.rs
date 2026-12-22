@@ -8,6 +8,7 @@
 
 pub mod controller;
 pub mod graphics;
+pub mod keymap;
 pub mod playlist;
 pub mod tracks;
 pub mod video;

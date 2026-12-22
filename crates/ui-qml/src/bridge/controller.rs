@@ -44,6 +44,9 @@ pub mod qobject {
         /// Carga un subtítulo externo y lo selecciona.
         #[qinvokable]
         fn load_subtitle(self: &PlayerController, url: &QString);
+        /// Siguiente pista de `kind` (0 video, 1 audio, 2 subtítulos).
+        #[qinvokable]
+        fn cycle_track(self: &PlayerController, kind: i32);
         /// `kind`: 0 video, 1 audio, 2 subtítulos; `id < 0` desactiva.
         #[qinvokable]
         fn select_track(self: &PlayerController, kind: i32, id: i32);
@@ -181,16 +184,14 @@ impl qobject::PlayerController {
         self.send(UiIntent::LoadExternalSub(local_path(url)));
     }
 
+    pub fn cycle_track(&self, kind: i32) {
+        if let Some(kind) = track_kind(kind) {
+            self.send(UiIntent::CycleTrack(kind));
+        }
+    }
+
     pub fn select_track(&self, kind: i32, id: i32) {
-        let kind = match kind {
-            0 => TrackKind::Video,
-            1 => TrackKind::Audio,
-            2 => TrackKind::Sub,
-            other => {
-                tracing::warn!(kind = other, "tipo de pista desconocido");
-                return;
-            }
-        };
+        let Some(kind) = track_kind(kind) else { return };
         let id = (id >= 0).then_some(i64::from(id));
         self.send(UiIntent::SelectTrack { kind, id });
     }
@@ -225,4 +226,16 @@ fn record_seek() {
             rate.set((start, count + 1));
         }
     });
+}
+
+fn track_kind(code: i32) -> Option<TrackKind> {
+    match code {
+        0 => Some(TrackKind::Video),
+        1 => Some(TrackKind::Audio),
+        2 => Some(TrackKind::Sub),
+        other => {
+            tracing::warn!(kind = other, "tipo de pista desconocido");
+            None
+        }
+    }
 }

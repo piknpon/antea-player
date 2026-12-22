@@ -17,6 +17,7 @@ fn main() {
     .files([
         "src/bridge/controller.rs",
         "src/bridge/graphics.rs",
+        "src/bridge/keymap.rs",
         "src/bridge/playlist.rs",
         "src/bridge/tracks.rs",
         "src/bridge/video.rs",
