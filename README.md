@@ -25,11 +25,13 @@ Dependencias unidireccionales: `adapters -> core`, nunca al revés.
   `crates/ui-qml` (cxx-qt localiza Qt con `qmake`; usa `QMAKE=/ruta/a/qmake6` si no está en el PATH).
   En ejecución, la GUI usa además los módulos QML `QtQuick.Controls`, `QtQuick.Layouts`,
   `QtQuick.Dialogs` y `QtQuick.Window`, el plugin de imágenes **SVG** (iconos) y, en Wayland,
-  la plataforma **qtwayland**.
+  la plataforma **qtwayland**. Para no dejar que salte el salvapantallas reproduciendo se usa
+  `wayland-client` + `wayland-protocols` (protocolo idle-inhibit; opcional: sin ellos se compila
+  solo el respaldo por D-Bus).
 
 | Distro | Paquetes |
 |---|---|
-| Debian/Ubuntu | `libmpv-dev pkg-config libclang-dev qt6-base-dev qt6-declarative-dev qmake6 qt6-svg-dev qt6-wayland qml6-module-qtquick qml6-module-qtquick-window qml6-module-qtquick-controls qml6-module-qtquick-layouts qml6-module-qtquick-dialogs qml6-module-qtquick-templates qml6-module-qtqml-workerscript` |
+| Debian/Ubuntu | `libmpv-dev pkg-config libclang-dev qt6-base-dev qt6-declarative-dev qmake6 qt6-svg-dev qt6-wayland libwayland-dev wayland-protocols qml6-module-qtquick qml6-module-qtquick-window qml6-module-qtquick-controls qml6-module-qtquick-layouts qml6-module-qtquick-dialogs qml6-module-qtquick-templates qml6-module-qtqml-workerscript` |
 | Fedora | `mpv-devel pkgconf clang-devel qt6-qtbase-devel qt6-qtdeclarative-devel qt6-qtsvg qt6-qtwayland` |
 | Arch | `mpv pkgconf clang qt6-base qt6-declarative qt6-svg qt6-wayland` |
 | NixOS / nix | `nix-shell` (usa el `shell.nix` del repositorio) |

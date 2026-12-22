@@ -23,6 +23,7 @@ pkgs.mkShell {
     makeWrapper
     hyperfine
     desktop-file-utils # update-desktop-database en scripts/install.sh
+    wayland-scanner # genera el protocolo idle-inhibit (inhibir el salvapantallas)
     # qt-build-utils enlaza con ld.gold (rustc avisa de que está obsoleto). Con
     # lld sin envolver se pierde el rpath de Qt y la versión envuelta no enlaza.
   ];
@@ -32,6 +33,8 @@ pkgs.mkShell {
     mpv-unwrapped
     qtEnv
     libGL
+    wayland # wayland-client (inhibidor de inactividad)
+    wayland-protocols
     SDL2 # ejemplo gl_window de antea-mpv-backend (feature example-gl)
   ];
 

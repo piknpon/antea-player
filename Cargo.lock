@@ -129,6 +129,7 @@ dependencies = [
  "cxx-qt",
  "cxx-qt-build",
  "cxx-qt-lib",
+ "pkg-config",
  "serde_json",
  "tempfile",
  "tokio",

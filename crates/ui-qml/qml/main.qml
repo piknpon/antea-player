@@ -49,6 +49,12 @@ Window {
         id: player
     }
 
+    // Que el salvapantallas no salte reproduciendo (en pausa, sí).
+    IdleInhibitor {
+        window: root
+        active: player.status === 2
+    }
+
     // Atajos de config.toml; se regeneran al recargarse la configuración.
     KeymapModel {
         id: keymap
