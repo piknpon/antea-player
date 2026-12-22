@@ -1,6 +1,7 @@
 // Botón de icono del OSD (como BarButton): recto, hover `surface`, activo
 // `surfaceHigh` con el icono en `primary`.
 import QtQuick
+import QtQuick.Controls.Basic as C
 import org.antea.player
 
 Item {
@@ -11,6 +12,8 @@ Item {
     property bool active: false
     /// Color del icono activo (p. ej. `tertiary` para «silenciado», §4).
     property color activeColor: Theme.primary
+    /// Tooltip: acción y su tecla (vacío = sin tooltip).
+    property string tip
     signal clicked()
 
     implicitWidth: Theme.osdButton
@@ -34,5 +37,22 @@ Item {
         hoverEnabled: true
         cursorShape: Qt.PointingHandCursor
         onClicked: button.clicked()
+    }
+
+    C.ToolTip {
+        visible: mouse.containsMouse && button.tip.length > 0
+        delay: 600
+        padding: 6
+        leftPadding: 10
+        rightPadding: 10
+        contentItem: Label {
+            text: button.tip
+            font.pixelSize: Theme.fontSmall + 1
+        }
+        background: Rectangle {
+            color: Theme.bg
+            border.width: 1
+            border.color: Theme.outline
+        }
     }
 }

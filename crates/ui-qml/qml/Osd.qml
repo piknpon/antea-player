@@ -15,6 +15,8 @@ Item {
     property bool fullscreen: false
     /// El último archivo no se pudo reproducir (aviso de error visible).
     property bool failed: false
+    /// Texto de tooltip «Acción  tecla» (lo da la ventana, que conoce los atajos).
+    property var tip: (label, action) => label
     /// Se pide abrir la playlist (lo atiende la ventana).
     signal playlistRequested()
     signal fullscreenRequested()
@@ -89,18 +91,21 @@ Item {
                 OsdButton {
                     visible: osd.itemCount > 1
                     icon: "skip-back"
+                    tip: osd.tip(qsTr("Anterior"), "prev-item")
                     onClicked: { osd.player.prev(); osd.poke(); }
                 }
                 OsdButton {
                     enabled: osd.player.status !== 0
                     opacity: enabled ? 1 : 0.35
                     icon: osd.player.status === 2 ? "pause" : "play"
+                    tip: osd.tip(qsTr("Reproducir / pausar"), "play-pause")
                     iconSize: 20
                     onClicked: { osd.player.playPause(); osd.poke(); }
                 }
                 OsdButton {
                     visible: osd.itemCount > 1
                     icon: "skip-forward"
+                    tip: osd.tip(qsTr("Siguiente"), "next-item")
                     onClicked: { osd.player.next(); osd.poke(); }
                 }
             }
@@ -173,6 +178,7 @@ Item {
                     icon: osd.player.muted || osd.player.volume === 0 ? "volume-x"
                         : (osd.player.volume < 50 ? "volume-1" : "volume-2")
                     active: osd.player.muted
+                    tip: osd.tip(osd.player.muted ? qsTr("Quitar silencio") : qsTr("Silenciar"), "toggle-mute")
                     activeColor: Theme.tertiary
                     onClicked: { osd.player.toggleMute(); osd.poke(); }
                 }
@@ -213,16 +219,19 @@ Item {
 
                 OsdButton {
                     icon: "list-video"
+                    tip: osd.tip(qsTr("Lista de la carpeta"), "toggle-playlist")
                     active: osd.playlistOpen
                     onClicked: { osd.playlistRequested(); osd.poke(); }
                 }
                 OsdButton {
                     icon: "captions"
+                    tip: osd.tip(qsTr("Pistas"), "show-tracks")
                     active: osd.tracksOpen
                     onClicked: osd.openTracks()
                 }
                 OsdButton {
                     icon: osd.fullscreen ? "minimize" : "maximize"
+                    tip: osd.tip(osd.fullscreen ? qsTr("Salir de pantalla completa") : qsTr("Pantalla completa"), "toggle-fullscreen")
                     onClicked: { osd.fullscreenRequested(); osd.poke(); }
                 }
             }

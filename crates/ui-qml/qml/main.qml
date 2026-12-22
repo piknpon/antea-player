@@ -14,7 +14,44 @@ Window {
 
     readonly property bool fullscreen: visibility === Window.FullScreen
     /// Con un panel abierto solo valen sus teclas (DESIGN §8).
-    readonly property bool overlayOpen: playlistDrawer.opened || osd.tracksOpen
+    readonly property bool overlayOpen: playlistDrawer.opened || osd.tracksOpen || help.opened
+
+    /// acción → teclas legibles, construido desde KeymapModel (config.toml).
+    property var keyMap: ({})
+
+    function keyLabel(sequence) {
+        // Mayúscula = versión ampliada (§8): `Shift+R` se muestra «R».
+        const upper = /^Shift\+([A-Z])$/.exec(sequence);
+        if (upper)
+            return upper[1];
+        const names = {
+            "Space": qsTr("espacio"), "Left": "←", "Right": "→", "Up": "↑", "Down": "↓",
+            "Tab": "tab", "Esc": "esc", "Return": "enter", "Enter": "enter",
+            "Backspace": "retroceso", "PgUp": "re pág", "PgDown": "av pág"
+        };
+        return sequence.split("+").map(part => names[part] ?? part.toLowerCase()).join("+");
+    }
+
+    function rebuildKeyMap() {
+        const map = {};
+        for (let i = 0; i < shortcuts.count; i++) {
+            const shortcut = shortcuts.objectAt(i);
+            if (!shortcut)
+                continue;
+            (map[shortcut.actionName] = map[shortcut.actionName] || []).push(keyLabel(shortcut.keySequence));
+        }
+        // Primero las letras (vim), después flechas y teclas con nombre.
+        const rank = key => /^[a-z0-9]$/.test(key) ? 0 : 1;
+        for (const action in map)
+            map[action].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
+        keyMap = map;
+    }
+
+    /// Texto de tooltip: «Acción  tecla».
+    function tip(label, action) {
+        const keys = (keyMap[action] || []).join("  ");
+        return keys.length > 0 ? label + "   " + keys : label;
+    }
     /// Pasos de los atajos de salto y volumen.
     readonly property real seekStep: 5
     readonly property int volumeStep: 5
@@ -62,7 +99,10 @@ Window {
     }
 
     Instantiator {
+        id: shortcuts
         model: keymap
+        onObjectAdded: root.rebuildKeyMap()
+        onObjectRemoved: Qt.callLater(root.rebuildKeyMap)
         delegate: Shortcut {
             required property string keySequence
             required property string actionName
@@ -77,6 +117,12 @@ Window {
         sequence: "Esc"
         enabled: root.fullscreen && !root.overlayOpen && !errorNotice.visible
         onActivated: root.visibility = Window.Windowed
+    }
+
+    Shortcut {
+        sequences: ["?", "F1"]
+        enabled: !root.overlayOpen
+        onActivated: help.open()
     }
 
     Shortcut {
@@ -118,7 +164,7 @@ Window {
         }
         Label {
             anchors.horizontalCenter: parent.horizontalCenter
-            text: qsTr("arrastra un archivo aquí · ctrl+o abrir · q salir")
+            text: qsTr("arrastra un archivo aquí · ctrl+o abrir · ? atajos · q salir")
             color: Theme.fgMuted
         }
     }
@@ -154,12 +200,19 @@ Window {
         playlistOpen: playlistDrawer.opened
         fullscreen: root.fullscreen
         failed: errorNotice.visible
+        tip: root.tip
         onPlaylistRequested: playlistDrawer.opened ? playlistDrawer.close() : playlistDrawer.open()
         onFullscreenRequested: root.toggleFullscreen()
     }
 
     PlaylistDrawer {
         id: playlistDrawer
+    }
+
+    HelpPanel {
+        id: help
+        keyMap: root.keyMap
+        seekStep: root.seekStep
     }
 
     // Respuesta al arrastrar un archivo: velo y marco de acento.
