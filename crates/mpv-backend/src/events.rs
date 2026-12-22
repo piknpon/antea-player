@@ -473,11 +473,11 @@ mod tests {
         });
         let (path, duration) = loaded.expect("FileLoaded");
         assert_eq!(path, PathBuf::from("av://lavfi:testsrc=duration=2"));
-        // `lavfi` no suele informar duración al cargar (0 → desconocida) y luego
-        // crece con `Duration` como un directo; según el instante puede llegar ya
-        // la real (2 s). Ambas son válidas.
+        // `lavfi` se comporta como un directo: al cargar, la duración puede ser
+        // desconocida (0) o lo generado hasta ese instante (≤ 2 s), y luego crece
+        // con `Duration`. Solo no puede pasarse de la real.
         assert!(
-            duration.is_none_or(|d| (d.as_secs_f64() - 2.0).abs() < 0.5),
+            duration.is_none_or(|d| d.as_secs_f64() <= 2.5),
             "duración inesperada: {duration:?}"
         );
         let positions = events

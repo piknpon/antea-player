@@ -46,6 +46,31 @@ La GUI fuerza el backend OpenGL de Qt Quick (mpv dibuja con OpenGL). Para compro
 
 ## Compilar e instalar
 
+### NixOS / Nix (flake)
+
+```sh
+nix run .                          # prueba la GUI sin instalar (desde el repositorio)
+nix run .#cli -- probe video.mkv   # la CLI
+nix build                          # ./result/bin/{antea-player,antea-cli}
+nix develop                        # entorno de desarrollo (equivale a nix-shell)
+```
+
+Para instalarlo de forma permanente, añade el flake a tu configuración:
+
+```nix
+# flake.nix del sistema: inputs.antea-player.url = "git+file:///ruta/a/antea-player";
+# NixOS (configuration.nix):
+environment.systemPackages = [ inputs.antea-player.packages.${pkgs.stdenv.hostPlatform.system}.default ];
+# o home-manager:
+home.packages = [ inputs.antea-player.packages.${pkgs.stdenv.hostPlatform.system}.default ];
+```
+
+El paquete trae la entrada de escritorio y el icono. NixOS y home-manager regeneran la caché de tipos
+MIME, así que antea-player aparece en «Abrir con…». Con `nix profile add .` también se instala,
+pero los gestores de archivos GTK no lo listarán en «Abrir con…»: ese perfil no genera la caché.
+
+### Otras distribuciones
+
 ```sh
 cargo build --release            # target/release/antea-player y target/release/antea-cli
 ./scripts/install.sh             # instala en ~/.local (--prefix DIR para otro prefijo)
@@ -55,7 +80,8 @@ cargo build --release            # target/release/antea-player y target/release/
 `install.sh` copia los dos binarios a `<prefijo>/bin`. También instala la entrada de escritorio
 `antea-player.desktop` (tipos MIME de video habituales: aparece en «Abrir con…» del gestor de
 archivos, sin cambiar la aplicación predeterminada) y el icono en `share/icons/hicolor`. En NixOS
-hay que ejecutarlo dentro de `nix-shell`, que hace dos cosas más:
+es preferible el flake. Si se usa `install.sh`, hay que ejecutarlo dentro de `nix-shell`, que hace dos
+cosas más:
 
 - instala la GUI tras un *wrapper* que fija las rutas de plugins y módulos QML de Qt;
 - registra *GC roots* en `<prefijo>/share/antea-player/gcroots`, para que `nix-collect-garbage` no
