@@ -39,3 +39,7 @@ all = { level = "warn", priority = -1 }
 [profile.release]
 lto = "thin"
 codegen-units = 1
+strip = true
+# `panic = "abort"` descartado: los trampolines FFI de mpv-backend usan
+# `catch_unwind` para que un pánico no cruce a C, y con `unwind` un pánico en
+# una tarea de tokio no tumba el reproductor entero.

@@ -22,7 +22,7 @@ XDG aislado (sin config ni resume del usuario) y con `--no-resume`.
 | Memoria de la GUI en reposo | < 150 MiB | PSS 112 MiB (VmRSS 194) | ✅ en PSS, ❌ en VmRSS |
 | Memoria de la GUI reproduciendo 1080p | < 150 MiB | PSS 162 MiB (VmRSS 245) | ❌, ver [T06-04](task/T06-04-memoria-gui.md) |
 | Memoria de la CLI headless reproduciendo 1080p | < 150 MiB | VmRSS 144 MiB (PSS 102) | ✅ |
-| Binario release | `lto = "thin"`, `codegen-units = 1`, `strip = true` | `lto` y `codegen-units` aplicados; `strip` llega en T06-03 | ⏳ |
+| Binario release | `lto = "thin"`, `codegen-units = 1`, `strip = true` | aplicados (T06-03): GUI 4,6 MiB, CLI 3,2 MiB | ✅ |
 
 ### Cómo se mide
 
@@ -82,12 +82,12 @@ El tiempo total incluye el apagado ordenado de mpv y del runtime, unos
 | GUI reproduciendo H.264 1080p30 | 244.9 MiB | 161.9 MiB | 96.3 MiB |
 | CLI headless reproduciendo H.264 1080p30 | 143.8 MiB | 101.5 MiB | 62.4 MiB |
 
-### Binarios release (sin `strip`)
+### Binarios release
 
-| Binario | Tamaño |
-|---|---|
-| antea-player | 6.0 MiB |
-| antea-cli | 4.0 MiB |
+| Binario | Sin `strip` (T06-01) | Con `strip` (T06-03) |
+|---|---|---|
+| antea-player | 6.0 MiB | 4.6 MiB |
+| antea-cli | 4.0 MiB | 3.2 MiB |
 
 Los dos enlazan dinámicamente con libmpv y Qt 6, que no cuentan en su tamaño.
 

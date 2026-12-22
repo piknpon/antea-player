@@ -23,12 +23,15 @@ Dependencias unidireccionales: `adapters -> core`, nunca al revés.
 - **libclang** (lo usa `bindgen` para generar los bindings de libmpv).
 - **Qt 6** (`Core`, `Gui`, `Qml`, `Quick`, `OpenGL`) con `qmake6` y un compilador C++17, para
   `crates/ui-qml` (cxx-qt localiza Qt con `qmake`; usa `QMAKE=/ruta/a/qmake6` si no está en el PATH).
+  En ejecución, la GUI usa además los módulos QML `QtQuick.Controls`, `QtQuick.Layouts`,
+  `QtQuick.Dialogs` y `QtQuick.Window`, el plugin de imágenes **SVG** (iconos) y, en Wayland,
+  la plataforma **qtwayland**.
 
 | Distro | Paquetes |
 |---|---|
-| Debian/Ubuntu | `libmpv-dev pkg-config libclang-dev qt6-base-dev qt6-declarative-dev qmake6 qml6-module-qtquick qml6-module-qtquick-window` |
-| Fedora | `mpv-devel pkgconf clang-devel qt6-qtbase-devel qt6-qtdeclarative-devel` |
-| Arch | `mpv pkgconf clang qt6-base qt6-declarative` |
+| Debian/Ubuntu | `libmpv-dev pkg-config libclang-dev qt6-base-dev qt6-declarative-dev qmake6 qt6-svg-dev qt6-wayland qml6-module-qtquick qml6-module-qtquick-window qml6-module-qtquick-controls qml6-module-qtquick-layouts qml6-module-qtquick-dialogs qml6-module-qtquick-templates qml6-module-qtqml-workerscript` |
+| Fedora | `mpv-devel pkgconf clang-devel qt6-qtbase-devel qt6-qtdeclarative-devel qt6-qtsvg qt6-qtwayland` |
+| Arch | `mpv pkgconf clang qt6-base qt6-declarative qt6-svg qt6-wayland` |
 | NixOS / nix | `nix-shell` (usa el `shell.nix` del repositorio) |
 
 En NixOS, todas las órdenes de compilación se ejecutan dentro de `nix-shell`
@@ -38,6 +41,78 @@ un único prefijo (`qt6.env`) para que `qmake` los encuentre.
 La GUI fuerza el backend OpenGL de Qt Quick (mpv dibuja con OpenGL). Para comprobarlo:
 `QT_FORCE_STDERR_LOGGING=1 QSG_INFO=1 cargo run -p antea-ui-qml` debe mostrar
 `Creating QRhi with backend OpenGL`.
+
+## Compilar e instalar
+
+```sh
+cargo build --release            # target/release/antea-player y target/release/antea-cli
+./scripts/install.sh             # instala en ~/.local (--prefix DIR para otro prefijo)
+./scripts/install.sh --uninstall # desinstala (conserva la configuración y el resume)
+```
+
+`install.sh` copia los dos binarios a `<prefijo>/bin`. También instala la entrada de escritorio
+`antea-player.desktop` (tipos MIME de video habituales: aparece en «Abrir con…» del gestor de
+archivos, sin cambiar la aplicación predeterminada) y el icono en `share/icons/hicolor`. En NixOS
+hay que ejecutarlo dentro de `nix-shell`, que hace dos cosas más:
+
+- instala la GUI tras un *wrapper* que fija las rutas de plugins y módulos QML de Qt;
+- registra *GC roots* en `<prefijo>/share/antea-player/gcroots`, para que `nix-collect-garbage` no
+  borre las bibliotecas con las que se enlazó.
+
+Binarios release (`lto = "thin"`, `strip = true`, enlazados dinámicamente con libmpv y Qt):
+`antea-player` 4,6 MiB y `antea-cli` 3,2 MiB. Rendimiento medido en
+[`docs/performance.md`](docs/performance.md).
+
+## Uso
+
+### GUI
+
+```sh
+antea-player [--config RUTA] [--no-resume] [ARCHIVO]
+```
+
+Al abrir un archivo empieza a reproducirlo enseguida. El resto de su carpeta se carga en segundo
+plano como playlist. Si había un punto guardado, reanuda en él y muestra un aviso. También se
+puede abrir con `ctrl+o` o arrastrando un archivo a la ventana. Al mover el ratón aparece el OSD:
+reproducir y pausar, barra de tiempo, volumen (también con la rueda), lista, pistas y pantalla
+completa.
+
+| Tecla | Acción |
+|---|---|
+| `espacio` | Reproducir / pausar |
+| `←` `→` · `h` `l` | Saltar 5 s atrás / adelante |
+| `↑` `↓` · `k` `j` | Volumen ±5 |
+| `n` / `p` | Siguiente / anterior de la playlist |
+| `a` / `s` | Siguiente pista de audio / subtítulos |
+| `tab` | Lista de la carpeta (`j` `k` mover · `g` `G` primero/último · `enter` reproducir) |
+| `t` | Panel de pistas (`tab` cambia de sección · `o` carga un subtítulo externo) |
+| `f` · doble clic | Pantalla completa (`esc` sale) |
+| `shift+r` | Volver al inicio tras reanudar |
+| `q` | Salir (guarda el punto de reproducción) |
+
+Con un panel abierto solo funcionan sus teclas: `q` o `esc` lo cierran. Los atajos se cambian en
+`[keybindings]` de `config.toml` y se aplican en caliente.
+
+### CLI
+
+```sh
+antea-cli play ARCHIVO           # reproduce con ventana de mpv; órdenes por stdin (p, +, -, n, b, a, s, v N, q)
+antea-cli --headless play ARCHIVO  # sin video ni audio (pruebas, scripts)
+antea-cli tracks [--json] ARCHIVO  # lista las pistas
+antea-cli probe ARCHIVO            # duración, pistas, hwdec y límites de memoria
+```
+
+Opciones globales: `--config RUTA`, `--no-resume`, `--headless`. Los diagnósticos van a stderr y su
+nivel se controla con `ANTEA_LOG` (por ejemplo, `ANTEA_LOG=debug`).
+
+### Archivos
+
+| Qué | Dónde |
+|---|---|
+| Configuración | `$ANTEA_CONFIG_DIR/config.toml` o `$XDG_CONFIG_HOME/antea-player/config.toml` (por defecto `~/.config/antea-player/config.toml`; plantilla comentada en [`docs/config.example.toml`](docs/config.example.toml)). Se recarga en caliente |
+| Puntos de reproducción | `$XDG_STATE_HOME/antea-player/resume.toml` (`~/.local/state/…`) |
+| Miniaturas (caché con tope LRU en bytes) | `$XDG_CACHE_HOME/antea-player/previews` (`~/.cache/…`) |
+| Paleta del escritorio Antea (opcional, solo lectura) | `$XDG_CACHE_HOME/antea/colors/current.json`: los colores de la GUI siguen al fondo de pantalla |
 
 ## Comprobaciones (obligatorias en cada PR)
 

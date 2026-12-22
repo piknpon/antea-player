@@ -22,6 +22,7 @@ pkgs.mkShell {
     rustPlatform.bindgenHook # LIBCLANG_PATH y BINDGEN_EXTRA_CLANG_ARGS
     makeWrapper
     hyperfine
+    desktop-file-utils # update-desktop-database en scripts/install.sh
     # qt-build-utils enlaza con ld.gold (rustc avisa de que está obsoleto). Con
     # lld sin envolver se pierde el rpath de Qt y la versión envuelta no enlaza.
   ];

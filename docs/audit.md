@@ -99,6 +99,6 @@ interfaz. Es inicialización, no las llamadas a `mpv_command` o
 | Desvío | Tarea |
 |---|---|
 | Memoria de la GUI reproduciendo 1080p: PSS 162 MiB, por encima del presupuesto de 150 MiB (§1, "potencia siendo pequeño") | [T06-04](task/T06-04-memoria-gui.md) |
-| `strip = true` aún no está en `[profile.release]` | T06-03 |
+| ~~`strip = true` aún no está en `[profile.release]`~~: resuelto en T06-03 | T06-03 ✅ |
 
 No hay desvíos abiertos en §2, §3 ni §4.
