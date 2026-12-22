@@ -26,6 +26,8 @@ pub struct Args {
     pub config: Option<PathBuf>,
     pub no_resume: bool,
     pub file: Option<PathBuf>,
+    /// Texto que imprimir y salir con éxito (`--help`, `--version`).
+    pub info: Option<String>,
 }
 
 impl Args {
@@ -38,7 +40,14 @@ impl Args {
                 "--config" => {
                     out.config = Some(args.next().ok_or("--config requiere una ruta")?.into());
                 }
-                "-h" | "--help" => return Err(USAGE.into()),
+                "-h" | "--help" => {
+                    out.info = Some(USAGE.into());
+                    return Ok(out);
+                }
+                "-V" | "--version" => {
+                    out.info = Some(format!("antea-player {}", env!("CARGO_PKG_VERSION")));
+                    return Ok(out);
+                }
                 flag if flag.starts_with("--") => {
                     return Err(format!("opción desconocida: {flag}\n{USAGE}"));
                 }
@@ -50,7 +59,7 @@ impl Args {
     }
 }
 
-pub const USAGE: &str = "uso: antea-player [--config RUTA] [--no-resume] [ARCHIVO]";
+pub const USAGE: &str = "uso: antea-player [--config RUTA] [--no-resume] [--version] [ARCHIVO]";
 
 /// `--no-resume` aplicado sobre la config del archivo.
 struct GuiConfig {
@@ -225,6 +234,16 @@ mod tests {
 
     #[test]
     fn arguments() {
+        let v = parse(&["--version"]).unwrap();
+        assert_eq!(
+            v.info.as_deref(),
+            Some(concat!("antea-player ", env!("CARGO_PKG_VERSION")))
+        );
+        assert!(parse(&["--help"])
+            .unwrap()
+            .info
+            .unwrap()
+            .starts_with("uso:"));
         let a = parse(&["--no-resume", "video.mkv"]).unwrap();
         assert!(a.no_resume);
         assert_eq!(a.file, Some(PathBuf::from("video.mkv")));

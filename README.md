@@ -88,7 +88,7 @@ cosas más:
   borre las bibliotecas con las que se enlazó.
 
 Binarios release (`lto = "thin"`, `strip = true`, enlazados dinámicamente con libmpv y Qt):
-`antea-player` 4,6 MiB y `antea-cli` 3,2 MiB. Rendimiento medido en
+`antea-player` 4,7 MiB y `antea-cli` 3,3 MiB. Rendimiento medido en
 [`docs/performance.md`](docs/performance.md).
 
 ## Uso
@@ -96,7 +96,7 @@ Binarios release (`lto = "thin"`, `strip = true`, enlazados dinámicamente con l
 ### GUI
 
 ```sh
-antea-player [--config RUTA] [--no-resume] [ARCHIVO]
+antea-player [--config RUTA] [--no-resume] [--version] [ARCHIVO]
 ```
 
 Al abrir un archivo empieza a reproducirlo enseguida. El resto de su carpeta se carga en segundo
@@ -152,6 +152,14 @@ nivel se controla con `ANTEA_LOG` (por ejemplo, `ANTEA_LOG=debug`).
 ./scripts/check-arch.sh && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace
 ```
 
+Antes de una release, además:
+
+```sh
+./scripts/smoke-gui.sh          # arranca la GUI (es y en): primer frame y sin avisos de QML
+./scripts/i18n-update.sh        # traducción al inglés completa
+./scripts/bench-startup.sh 10   # presupuestos de docs/performance.md
+```
+
 `scripts/check-arch.sh` falla si:
 
 - `antea-core` depende de `libmpv*`, `cxx`, `cxx-qt*`, `clap` o `bindgen`;
@@ -164,3 +172,8 @@ nivel se controla con `ANTEA_LOG` (por ejemplo, `ANTEA_LOG=debug`).
 `clippy.toml` prohíbe además `tokio::sync::mpsc::unbounded_channel` y `std::sync::mpsc::channel`.
 
 Convenciones de errores y logging: [`CONTRIBUTING.md`](CONTRIBUTING.md).
+
+## Licencia
+
+A elección, [MIT](LICENSE-MIT) o [Apache-2.0](LICENSE-APACHE). Cambios por versión en
+[`CHANGELOG.md`](CHANGELOG.md).

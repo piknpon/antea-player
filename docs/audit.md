@@ -1,6 +1,7 @@
 # Auditoría de restricciones (T06-02)
 
 Fecha: 2026-12-22 · Commit base: `28a3024` (T06-01) · Spec: `docs/base/antea-player.md`.
+Revisada para v0.1.0 (T07-08), commit base `e12d57a`: ver la sección final.
 
 Cada regla del spec lleva sus pruebas: un comando o un `archivo:símbolo`.
 Si alguna se desvía, se indica la tarea que la recoge.
@@ -14,7 +15,8 @@ Todos pasan en `nix-shell`.
 | `cargo fmt --all --check` | ✅ |
 | `./scripts/check-arch.sh` | ✅ las 6 secciones: dependencias de core, decodificadores, `unsafe`, `SAFETY`, frames en CPU, canales |
 | `cargo clippy --workspace --all-targets --all-features -- -D warnings` | ✅ sin avisos (incluye `disallowed-methods` de `clippy.toml`) |
-| `cargo test --workspace` | ✅ 153 tests, 0 fallos |
+| `cargo test --workspace` | ✅ 153 tests en T06-02; 158 en v0.1.0, 0 fallos |
+| `scripts/smoke-gui.sh` (v0.1.0) | ✅ GUI en es y en: primer frame y sin avisos de QML |
 | `cargo deny check` | ⏭️ no ejecutado (opcional): `cargo-deny` no está instalado; sustituido por `cargo tree -d` (abajo) |
 
 `cargo tree -d -e normal` solo muestra duplicados transitivos de compilación:
@@ -102,3 +104,21 @@ interfaz. Es inicialización, no las llamadas a `mpv_command` o
 | ~~`strip = true` aún no está en `[profile.release]`~~: resuelto en T06-03 | T06-03 ✅ |
 
 No hay desvíos abiertos en §2, §3 ni §4.
+
+## Revisión v0.1.0 (T07-08)
+
+Cambios desde T06-02 que tocan reglas del spec, y su estado:
+
+| Cambio | Regla | Pruebas | Estado |
+|---|---|---|---|
+| `NativeDisplay` (T06-04): `wl_display*`/`Display*` hacia `mpv_render_context` | §1 zero-copy, §2.2 FFI aislado | constructores `unsafe` con `# Safety` en `mpv-backend/src/render.rs`; la única conversión de puntero en ui-qml está en `bridge/graphics.rs` (lista blanca, con `SAFETY`); el log de mpv muestra `Using hardware decoding (vaapi)` | ✅ |
+| X11 con EGL (`QT_XCB_GL_INTEGRATION=xcb_egl`, T07-07) | §1 zero-copy | `docs/qa-v0.1.md`: X11 con `vaapi` (antes `vaapi-copy`) | ✅ |
+| Inhibidor de inactividad en C++ (T07-02) | §3 hilo de UI | Wayland: peticiones sin esperas en una cola propia (un *roundtrip* al iniciarse, en su cola). D-Bus: llamadas `asyncCall`; solo la comprobación `isServiceRegistered` del respaldo es síncrona y breve (no es libmpv, que es lo que prohíbe §4) | ✅ (nota) |
+| Preferencias de sesión (T07-03) | §2.1 puertos, §3 debounce en tokio | `MediaLibraryStore::{load,save}_session`; `core/src/service/session_prefs.rs` con debounce y vaciado al apagar; tests con `start_paused` | ✅ |
+| Fallos de reproducción visibles (T07-01) | §2.4 OSD reactivo | `PlayerService::subscribe_failures` (watch) → señal `playbackFailed` | ✅ |
+| Traducción (T07-05) | §2.4 QML puro | las etiquetas se componen en QML; Rust solo expone datos (roles de `TrackListModel`) | ✅ |
+| Miniaturas de 10 bits (T07-07) | §4 caché con tope | siguen en disco con el tope LRU; solo cambia el filtro (`format=yuv420p`) | ✅ |
+
+Desvíos abiertos para después de v0.1.0 (P1 en `docs/task/README.md`): diálogo de archivos sin
+portal ni traducción de Qt, `sub-reload` en reposo y el salto único de memoria de una tanda de
+resistencia (`docs/qa-v0.1.md` §4–§6). Ninguno incumple §2–§4.

@@ -39,6 +39,10 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
+    if let Some(info) = &args.info {
+        println!("{info}");
+        return ExitCode::SUCCESS;
+    }
 
     let runtime = match runtime::AppRuntime::new() {
         Ok(runtime) => runtime,

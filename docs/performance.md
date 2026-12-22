@@ -16,13 +16,13 @@ XDG aislado (sin config ni resume del usuario) y con `--no-resume`.
 
 | Presupuesto | Objetivo | Resultado | Estado |
 |---|---|---|---|
-| Primer frame de video en la GUI (arranque → `render()` con frame nuevo) | < 300 ms en local | 185 ms | ✅ |
-| Carga en la CLI headless (arranque → `FileLoaded`) | < 300 ms | 84 ms | ✅ |
-| Carpeta con 500 archivos frente a 1 (lazy loading, §3) | ± 10 % | CLI −3,6 % · GUI −0,5 % · hyperfine +0,8 % | ✅ |
-| Memoria de la GUI en reposo | < 150 MiB | PSS 111 MiB (VmRSS 195) | ✅ en PSS, ❌ en VmRSS |
-| Memoria de la GUI reproduciendo 1080p | < 150 MiB | PSS 144 MiB (VmRSS 229) | ✅ desde [T06-04](task/T06-04-memoria-gui.md) (antes 162 MiB) |
-| Memoria de la CLI headless reproduciendo 1080p | < 150 MiB | VmRSS 144 MiB (PSS 101) | ✅ |
-| Binario release | `lto = "thin"`, `codegen-units = 1`, `strip = true` | aplicados (T06-03): GUI 4,6 MiB, CLI 3,2 MiB | ✅ |
+| Primer frame de video en la GUI (arranque → `render()` con frame nuevo) | < 300 ms en local | 222 ms (v0.1.0; 185 ms tras T06-04) | ✅ |
+| Carga en la CLI headless (arranque → `FileLoaded`) | < 300 ms | 89 ms | ✅ |
+| Carpeta con 500 archivos frente a 1 (lazy loading, §3) | ± 10 % | CLI −3,4 % · GUI −1,4 % · hyperfine −0,6 % | ✅ |
+| Memoria de la GUI en reposo | < 150 MiB | PSS 115 MiB (VmRSS 201) | ✅ en PSS, ❌ en VmRSS |
+| Memoria de la GUI reproduciendo 1080p | < 150 MiB | PSS 147 MiB (VmRSS 234) | ✅ desde [T06-04](task/T06-04-memoria-gui.md) (antes 162 MiB); margen justo |
+| Memoria de la CLI headless reproduciendo 1080p | < 150 MiB | VmRSS 144 MiB (PSS 95) | ✅ |
+| Binario release | `lto = "thin"`, `codegen-units = 1`, `strip = true` | aplicados: GUI 4,7 MiB, CLI 3,3 MiB (v0.1.0) | ✅ |
 
 ### Cómo se mide
 
@@ -57,19 +57,25 @@ Por eso se dan tres cifras:
 - **Anónima:** memoria propia del proceso: montón, pilas, buffers de mpv y de
   Qt. Es lo que depende directamente de nuestro código.
 
-## Resultados (2026-12-22, tras T06-04; 10 ejecuciones por caso, medianas)
+## Resultados v0.1.0 (2026-12-22, 10 ejecuciones por caso, medianas)
+
+Respecto a T06-04, el primer frame de la GUI pasa de 185 a 222 ms y la memoria anónima
+reproduciendo, de 80 a 85 MiB. Coincide con lo que se añadió en la fase 07: más QML al arrancar
+(ayuda, avisos), la traducción, el inhibidor de inactividad y las preferencias de sesión. Siguen
+dentro de presupuesto. Si la PSS reproduciendo (147 MiB) se acerca más al tope, la primera medida
+sería crear los paneles de forma perezosa (`Loader`).
 
 | Medida | 1 archivo | 500 archivos | Diferencia |
 |---|---|---|---|
-| CLI headless: arranque → `FileLoaded` | 84 ms | 81 ms | −3,6 % |
-| GUI: arranque → primer frame de video presentado | 185 ms | 184 ms | −0,5 % |
+| CLI headless: arranque → `FileLoaded` | 89 ms | 86 ms | −3,4 % |
+| GUI: arranque → primer frame de video presentado | 222 ms | 219 ms | −1,4 % |
 
 ### `antea-cli play --headless`: arranque → carga → salida con `q` (hyperfine)
 
 | Command | Mean Wall Time [ms] | Change |
 |:---|---:|---:|
-| `1 archivo` | 293.1 ± 4.0 | |
-| `500 archivos` | 295.4 ± 5.9 | +0.8% |
+| `1 archivo` | 297.6 ± 7.4 | |
+| `500 archivos` | 295.8 ± 4.4 | −0.6% |
 
 El tiempo total incluye el apagado ordenado de mpv y del runtime, unos
 200 ms más que la carga.
@@ -78,9 +84,9 @@ El tiempo total incluye el apagado ordenado de mpv y del runtime, unos
 
 | Proceso | VmRSS | PSS | Anónima |
 |---|---|---|---|
-| GUI en reposo (sin archivo) | 194.9 MiB | 111.3 MiB | 52.8 MiB |
-| GUI reproduciendo H.264 1080p30 | 228.6 MiB | 143.5 MiB | 79.6 MiB |
-| CLI headless reproduciendo H.264 1080p30 | 143.8 MiB | 101.1 MiB | 62.4 MiB |
+| GUI en reposo (sin archivo) | 200.7 MiB | 115.3 MiB | 58.8 MiB |
+| GUI reproduciendo H.264 1080p30 | 233.7 MiB | 146.7 MiB | 84.5 MiB |
+| CLI headless reproduciendo H.264 1080p30 | 144.0 MiB | 95.2 MiB | 62.5 MiB |
 
 Antes de T06-04 la GUI reproduciendo ocupaba 244,9 MiB de VmRSS, 161,9 MiB de PSS
 y 96,3 MiB de memoria anónima. Sin el display nativo, mpv no podía usar la interop
@@ -90,10 +96,10 @@ además se ahorra memoria y CPU. Detalle en [T06-04](task/T06-04-memoria-gui.md)
 
 ### Binarios release
 
-| Binario | Sin `strip` (T06-01) | Con `strip` (T06-03) |
-|---|---|---|
-| antea-player | 6.0 MiB | 4.6 MiB |
-| antea-cli | 4.0 MiB | 3.2 MiB |
+| Binario | Sin `strip` (T06-01) | Con `strip` (T06-03) | v0.1.0 |
+|---|---|---|---|
+| antea-player | 6.0 MiB | 4.6 MiB | 4.7 MiB |
+| antea-cli | 4.0 MiB | 3.2 MiB | 3.3 MiB |
 
 Los dos enlazan dinámicamente con libmpv y Qt 6, que no cuentan en su tamaño.
 
