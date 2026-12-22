@@ -1,0 +1,115 @@
+//! Puente de eventos del núcleo → propiedades del `PlayerController` (§3).
+//!
+//! Corre en tokio. Lee el `watch<PlaybackState>` (posición ya coalescida a
+//! ~100 ms) y los eventos discretos, calcula qué cambió ([`UiSync`]) y solo
+//! entonces encola la actualización en el hilo de Qt con `CxxQtThread::queue`.
+
+use std::time::{Duration, Instant};
+
+use antea_core::model::PlayerEvent;
+use antea_core::service::ServiceStreams;
+use cxx_qt::CxxQtThread;
+use tokio_util::sync::CancellationToken;
+
+use crate::bridge::controller::qobject::PlayerController;
+use crate::ui_state::{UiDiff, UiState, UiSync};
+
+pub async fn run(
+    mut streams: ServiceStreams,
+    thread: CxxQtThread<PlayerController>,
+    cancel: CancellationToken,
+) {
+    let mut sync = UiSync::default();
+    let mut stats = UpdateStats::default();
+    let push = |diff: UiDiff, stats: &mut UpdateStats| {
+        if diff.is_empty() {
+            return true;
+        }
+        stats.record(&diff);
+        if let Some(paused) = diff.paused {
+            tracing::debug!(target: "ui", paused, "cambio de pausa detectado");
+        }
+        // Falla si el QObject ya se destruyó (ventana cerrada).
+        thread
+            .queue(move |controller| controller.apply(diff))
+            .is_ok()
+    };
+
+    let initial = UiState::from_playback(&streams.state.borrow_and_update());
+    if !push(sync.diff(&initial, Instant::now()), &mut stats) {
+        return;
+    }
+    loop {
+        let deadline = sync.pending_deadline();
+        let wake_at = deadline.map_or_else(
+            || tokio::time::Instant::now() + Duration::from_secs(3_600),
+            tokio::time::Instant::from_std,
+        );
+        let alive = tokio::select! {
+            biased;
+            () = cancel.cancelled() => break,
+            changed = streams.state.changed() => {
+                if changed.is_err() {
+                    break;
+                }
+                let next = UiState::from_playback(&streams.state.borrow_and_update());
+                push(sync.diff(&next, Instant::now()), &mut stats)
+            }
+            event = streams.events.recv() => match event {
+                Some(PlayerEvent::Error(message)) => {
+                    tracing::warn!(%message, "error de reproducción");
+                    true
+                }
+                Some(_) => true,
+                None => break,
+            },
+            () = tokio::time::sleep_until(wake_at), if deadline.is_some() => {
+                push(sync.flush(Instant::now()), &mut stats)
+            }
+        };
+        if !alive {
+            break;
+        }
+    }
+    tracing::debug!("puente de eventos de la UI terminado");
+}
+
+/// Actualizaciones de `position` por segundo (traza `ui=trace`).
+struct UpdateStats {
+    window_start: Instant,
+    positions: u32,
+    others: u32,
+}
+
+impl Default for UpdateStats {
+    fn default() -> Self {
+        Self {
+            window_start: Instant::now(),
+            positions: 0,
+            others: 0,
+        }
+    }
+}
+
+impl UpdateStats {
+    fn record(&mut self, diff: &UiDiff) {
+        self.positions += u32::from(diff.position.is_some());
+        self.others += u32::from(
+            UiDiff {
+                position: None,
+                ..diff.clone()
+            } != UiDiff::default(),
+        );
+        let elapsed = self.window_start.elapsed();
+        if elapsed >= Duration::from_secs(1) {
+            tracing::trace!(
+                target: "ui",
+                position_por_segundo = self.positions,
+                discretas = self.others,
+                segundos = elapsed.as_secs_f32(),
+                "actualizaciones de propiedades"
+            );
+            *self = Self::default();
+        }
+    }
+}

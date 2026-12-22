@@ -42,6 +42,9 @@ pub struct PlaybackState {
     pub tracks: Vec<TrackInfo>,
     /// Decodificador por hardware en uso (p. ej. `vaapi`), si hay alguno.
     pub hwdec_active: Option<String>,
+    /// Pausa pedida al motor (independiente del archivo): mpv la conserva
+    /// entre archivos, así que un `FileLoaded` en pausa no pasa a `Playing`.
+    pub pause_requested: bool,
 }
 
 impl Default for PlaybackState {
@@ -54,6 +57,7 @@ impl Default for PlaybackState {
             volume: MAX_VOLUME,
             tracks: Vec::new(),
             hwdec_active: None,
+            pause_requested: false,
         }
     }
 }
@@ -91,7 +95,11 @@ impl PlaybackState {
     pub fn apply(&mut self, event: &PlayerEvent) {
         match event {
             PlayerEvent::FileLoaded { path, duration } => {
-                self.status = Status::Playing;
+                self.status = if self.pause_requested {
+                    Status::Paused
+                } else {
+                    Status::Playing
+                };
                 self.path = Some(path.clone());
                 self.position = Duration::ZERO;
                 self.duration = *duration;
@@ -99,6 +107,7 @@ impl PlaybackState {
             PlayerEvent::Position(position) => self.position = *position,
             PlayerEvent::Duration(duration) => self.duration = Some(*duration),
             PlayerEvent::Paused(paused) => {
+                self.pause_requested = *paused;
                 if matches!(
                     self.status,
                     Status::Playing | Status::Paused | Status::Loading
@@ -127,6 +136,7 @@ impl PlaybackState {
             PlayerEvent::Shutdown => {
                 *self = Self {
                     volume: self.volume,
+                    pause_requested: self.pause_requested,
                     ..Self::default()
                 };
             }
@@ -232,6 +242,21 @@ mod tests {
         let mut s = PlaybackState::default();
         s.apply(&PlayerEvent::Paused(true));
         assert_eq!(s.status, Status::Idle);
+    }
+
+    #[test]
+    fn pause_before_load_survives_file_loaded() {
+        // mpv arranca en pausa (o el usuario pausó antes de pasar al siguiente).
+        let mut s = PlaybackState::default();
+        s.apply(&PlayerEvent::Paused(true));
+        assert_eq!(s.status, Status::Idle);
+        s.apply(&PlayerEvent::FileLoaded {
+            path: "/v/b.mkv".into(),
+            duration: None,
+        });
+        assert_eq!(s.status, Status::Paused);
+        s.apply(&PlayerEvent::Paused(false));
+        assert_eq!(s.status, Status::Playing);
     }
 
     #[test]

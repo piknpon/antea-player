@@ -76,18 +76,13 @@ pub struct GuiContext {
     // TEMPORAL: lo usan los atajos recargables (T05-09).
     #[allow(dead_code)]
     pub config: Arc<TomlConfigStore>,
-    // TEMPORAL: lo usa el puente de eventos (T05-05).
-    #[allow(dead_code)]
     pub runtime: Handle,
     pub cancel: CancellationToken,
-    // TEMPORAL: lo usa el puente de eventos (T05-05).
-    #[allow(dead_code)]
     streams: Mutex<Option<ServiceStreams>>,
 }
 
 impl GuiContext {
     /// Flujos del servicio (los toma una sola vez el `PlayerController`).
-    #[allow(dead_code)] // TEMPORAL: T05-05.
     pub fn take_streams(&self) -> Option<ServiceStreams> {
         self.streams
             .lock()

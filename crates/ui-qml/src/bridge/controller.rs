@@ -54,11 +54,13 @@ use std::path::PathBuf;
 use std::pin::Pin;
 
 use antea_core::model::TrackKind;
-use cxx_qt::Initialize;
+use cxx_qt::{CxxQtType, Initialize, Threading};
 use cxx_qt_lib::{QString, QUrl};
 
 use crate::app::context;
+use crate::events;
 use crate::intent::{self, UiIntent};
+use crate::ui_state::UiDiff;
 
 /// Estado Rust del `PlayerController`.
 pub struct PlayerControllerRust {
@@ -87,8 +89,49 @@ impl Default for PlayerControllerRust {
 
 impl Initialize for qobject::PlayerController {
     fn initialize(self: Pin<&mut Self>) {
-        // El puente de eventos → propiedades llega con T05-05.
-        tracing::debug!("PlayerController creado");
+        let Some(ctx) = context() else {
+            tracing::warn!("PlayerController sin núcleo: no recibirá estado");
+            return;
+        };
+        match ctx.take_streams() {
+            Some(streams) => {
+                let thread = self.qt_thread();
+                ctx.runtime
+                    .spawn(events::run(streams, thread, ctx.cancel.child_token()));
+                tracing::debug!("PlayerController conectado al núcleo");
+            }
+            None => tracing::warn!("solo un PlayerController recibe el estado del núcleo"),
+        }
+    }
+}
+
+impl qobject::PlayerController {
+    /// Aplica los cambios (hilo de Qt) y emite la señal de cada propiedad.
+    pub(crate) fn apply(mut self: Pin<&mut Self>, diff: UiDiff) {
+        macro_rules! set {
+            ($field:ident, $signal:ident) => {
+                if let Some(value) = diff.$field {
+                    self.as_mut().rust_mut().$field = value.into();
+                    self.as_mut().$signal();
+                }
+            };
+        }
+        set!(position, position_changed);
+        set!(duration, duration_changed);
+        if let Some(paused) = diff.paused {
+            tracing::debug!(target: "ui", paused, "pausa aplicada en QML");
+        }
+        set!(paused, paused_changed);
+        set!(volume, volume_changed);
+        set!(status, status_changed);
+        if let Some(title) = diff.title.as_deref() {
+            self.as_mut().rust_mut().title = QString::from(title);
+            self.as_mut().title_changed();
+        }
+        if let Some(hwdec) = diff.hwdec.as_deref() {
+            self.as_mut().rust_mut().hwdec = QString::from(hwdec);
+            self.as_mut().hwdec_changed();
+        }
     }
 }
 
