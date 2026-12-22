@@ -1,0 +1,14 @@
+[package]
+name = "antea-storage"
+description = "Adaptador secundario: MediaLibraryStore y ConfigStore sobre disco (XDG, TOML, notify)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+antea-core.workspace = true
+
+[lints]
+workspace = true

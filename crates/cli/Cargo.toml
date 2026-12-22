@@ -1,0 +1,20 @@
+[package]
+name = "antea-cli"
+description = "Adaptador primario: control y pruebas de antea-player desde la terminal."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "antea-cli"
+path = "src/main.rs"
+
+[dependencies]
+antea-core.workspace = true
+antea-mpv-backend.workspace = true
+antea-storage.workspace = true
+
+[lints]
+workspace = true

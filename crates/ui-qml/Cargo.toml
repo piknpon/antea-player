@@ -1,0 +1,18 @@
+[package]
+name = "antea-ui-qml"
+description = "Adaptador primario: interfaz QML (Qt 6 + cxx-qt) de antea-player."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "antea-player"
+path = "src/main.rs"
+
+[dependencies]
+antea-core.workspace = true
+
+[lints]
+workspace = true

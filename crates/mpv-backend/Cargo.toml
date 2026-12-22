@@ -1,0 +1,21 @@
+[package]
+name = "antea-mpv-backend"
+description = "Adaptador secundario: implementa PlaybackEngine sobre libmpv (único crate con FFI/unsafe)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+antea-core.workspace = true
+
+# Cargo no permite sobrescribir una sola lint del workspace: se replica la tabla
+# completa y se cambia `unsafe_code` a `allow` de forma explícita. Todo bloque
+# `unsafe` debe ir precedido de `// SAFETY:` (lo verifica scripts/check-arch.sh).
+[lints.rust]
+unsafe_code = "allow"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+undocumented_unsafe_blocks = "deny"
