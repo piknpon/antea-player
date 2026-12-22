@@ -20,6 +20,13 @@ use cxx_qt_lib::{QGuiApplication, QQmlApplicationEngine, QUrl};
 const MAIN_QML: &str = "qrc:/qt/qml/org/antea/player/qml/main.qml";
 
 fn main() -> ExitCode {
+    // En X11, Qt usa GLX por defecto y mpv solo comparte los frames de VA-API
+    // con OpenGL sobre EGL: sin esto cae a `vaapi-copy` (GPU → CPU → GPU). Se
+    // fija antes de crear ningún hilo, porque cambiar el entorno no es seguro con
+    // otros hilos leyéndolo. Wayland ya usa EGL; el usuario puede sobrescribirlo.
+    if std::env::var_os("QT_XCB_GL_INTEGRATION").is_none() {
+        std::env::set_var("QT_XCB_GL_INTEGRATION", "xcb_egl");
+    }
     logging::init();
     tracing::debug!(
         version = env!("CARGO_PKG_VERSION"),

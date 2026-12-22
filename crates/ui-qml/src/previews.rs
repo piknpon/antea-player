@@ -132,7 +132,8 @@ impl Generator {
                 ("vo", "image"),
                 ("vo-image-format", "jpg"),
                 ("vo-image-jpeg-quality", "75"),
-                ("vf", "scale=320:-2"),
+                // 8 bits: el codificador JPEG no admite fuentes de 10 bits (HEVC/AV1 HDR).
+                ("vf", "scale=320:-2,format=yuv420p"),
                 ("hwdec", "no"),
                 ("aid", "no"),
                 ("sid", "no"),
