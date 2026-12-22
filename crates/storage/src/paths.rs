@@ -12,6 +12,8 @@ use crate::{Error, Result};
 pub const APP_DIR: &str = "antea-player";
 /// Variable que sustituye el directorio de configuración.
 pub const CONFIG_DIR_ENV: &str = "ANTEA_CONFIG_DIR";
+/// Paleta de antea-colors, relativa a `$XDG_CACHE_HOME`.
+pub const PALETTE_FILE: &str = "antea/colors/current.json";
 
 /// Ubicaciones de los archivos de antea-player.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -24,6 +26,9 @@ pub struct AppPaths {
     pub resume_file: PathBuf,
     /// Caché desechable (`$XDG_CACHE_HOME/antea-player`), p. ej. previews.
     pub cache_dir: PathBuf,
+    /// Paleta del escritorio Antea (`$XDG_CACHE_HOME/antea/colors/current.json`,
+    /// la escribe antea-colors). Puede no existir.
+    pub palette_file: PathBuf,
 }
 
 impl AppPaths {
@@ -82,6 +87,10 @@ impl AppPaths {
         Self {
             config_file: config_dir.join("config.toml"),
             resume_file: state_dir.join("resume.toml"),
+            palette_file: cache_dir
+                .parent()
+                .unwrap_or(Path::new("."))
+                .join(PALETTE_FILE),
             state_dir,
             cache_dir,
         }
@@ -148,6 +157,10 @@ mod tests {
         );
         assert_eq!(paths.state_dir, Path::new("/xdg/state/antea-player"));
         assert_eq!(paths.cache_dir, Path::new("/xdg/cache/antea-player"));
+        assert_eq!(
+            paths.palette_file,
+            Path::new("/xdg/cache/antea/colors/current.json")
+        );
     }
 
     #[test]

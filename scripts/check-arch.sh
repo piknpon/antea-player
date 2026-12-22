@@ -18,6 +18,7 @@ UNSAFE_ALLOWLIST=(
     crates/ui-qml/src/bridge/controller.rs
     crates/ui-qml/src/bridge/graphics.rs
     crates/ui-qml/src/bridge/keymap.rs
+    crates/ui-qml/src/bridge/palette.rs
     crates/ui-qml/src/bridge/playlist.rs
     crates/ui-qml/src/bridge/tracks.rs
     crates/ui-qml/src/bridge/video.rs

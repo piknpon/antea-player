@@ -23,6 +23,8 @@ pub mod qobject {
         #[qml_element]
         /// 0 video, 1 audio, 2 subtítulos.
         #[qproperty(i32, kind_filter)]
+        /// Id de la pista seleccionada, o -1 si ninguna (p. ej. subtítulos desactivados).
+        #[qproperty(i32, selected_id, READ, NOTIFY)]
         type TrackListModel = super::TrackListModelRust;
     }
 
@@ -63,10 +65,20 @@ const ROLE_LABEL: i32 = 0x0103;
 const ROLE_SELECTED: i32 = 0x0104;
 
 /// Estado Rust del `TrackListModel`.
-#[derive(Default)]
 pub struct TrackListModelRust {
     kind_filter: i32,
+    selected_id: i32,
     rows: Vec<TrackInfo>,
+}
+
+impl Default for TrackListModelRust {
+    fn default() -> Self {
+        Self {
+            kind_filter: 0,
+            selected_id: -1,
+            rows: Vec::new(),
+        }
+    }
 }
 
 impl Initialize for qobject::TrackListModel {
@@ -96,9 +108,14 @@ impl qobject::TrackListModel {
         if rows == self.rust().rows {
             return;
         }
+        let selected = selected_id(&rows);
         self.as_mut().begin_reset_model();
         self.as_mut().rust_mut().rows = rows;
         self.as_mut().end_reset_model();
+        if self.rust().selected_id != selected {
+            self.as_mut().rust_mut().selected_id = selected;
+            self.as_mut().selected_id_changed();
+        }
     }
 
     pub fn data(&self, index: &QModelIndex, role: i32) -> QVariant {
@@ -131,6 +148,14 @@ impl qobject::TrackListModel {
     }
 }
 
+/// Id de la primera pista seleccionada, o -1.
+fn selected_id(rows: &[TrackInfo]) -> i32 {
+    rows.iter()
+        .find(|t| t.selected)
+        .and_then(|t| i32::try_from(t.id).ok())
+        .unwrap_or(-1)
+}
+
 fn kind_code(kind: TrackKind) -> i32 {
     match kind {
         TrackKind::Video => 0,
@@ -148,7 +173,7 @@ fn kind_from_code(code: i32) -> Option<TrackKind> {
     }
 }
 
-/// "spa · Castellano · opus" (o "Pista 2" si no hay datos).
+/// "spa · Castellano · opus"; sin idioma ni título, "Pista 2 · opus" (o "Pista 2").
 pub fn label(track: &TrackInfo) -> String {
     let mut parts: Vec<&str> = [&track.lang, &track.title, &track.codec]
         .into_iter()
@@ -157,8 +182,12 @@ pub fn label(track: &TrackInfo) -> String {
         .filter(|s| !s.is_empty())
         .collect();
     let fallback = format!("Pista {}", track.id);
-    if parts.is_empty() {
-        parts.push(&fallback);
+    let named = [&track.lang, &track.title]
+        .into_iter()
+        .flatten()
+        .any(|s| !s.is_empty());
+    if !named {
+        parts.insert(0, &fallback);
     }
     let mut text = parts.join(" · ");
     if track.external {
@@ -185,6 +214,22 @@ mod tests {
             ..TrackInfo::new(5, TrackKind::Sub)
         };
         assert_eq!(label(&ext), "Pista 5 (externo)");
+        let codec_only = TrackInfo {
+            codec: Some("opus".into()),
+            ..TrackInfo::new(1, TrackKind::Audio)
+        };
+        assert_eq!(label(&codec_only), "Pista 1 · opus");
+    }
+
+    #[test]
+    fn selected_track_id() {
+        let mut rows = vec![
+            TrackInfo::new(1, TrackKind::Sub),
+            TrackInfo::new(3, TrackKind::Sub),
+        ];
+        assert_eq!(selected_id(&rows), -1);
+        rows[1].selected = true;
+        assert_eq!(selected_id(&rows), 3);
     }
 
     #[test]

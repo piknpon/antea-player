@@ -9,6 +9,7 @@ let
   # módulos a través de `qmake`, así que se fusionan en un único entorno.
   qtEnv = pkgs.qt6.env "antea-qt-${pkgs.qt6.qtbase.version}" (with pkgs.qt6; [
     qtdeclarative
+    qtsvg # iconos SVG de la interfaz (plugin imageformats/qsvg)
     qtwayland
   ]);
 in

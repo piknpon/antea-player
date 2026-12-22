@@ -3,6 +3,7 @@
 pub mod config;
 pub mod error;
 pub mod library;
+pub mod palette;
 pub mod paths;
 pub mod resume;
 pub mod scan;
@@ -11,6 +12,7 @@ pub mod watch;
 pub use config::{parse_config, TomlConfigStore};
 pub use error::{Error, Result};
 pub use library::FsMediaLibrary;
+pub use palette::{Palette, PaletteWatcher};
 pub use paths::AppPaths;
 pub use resume::{canonical_media_path, ResumeStore};
 pub use scan::FolderScanner;

@@ -10,7 +10,9 @@ use antea_core::reload::spawn_hot_reload;
 use antea_core::service::{PlayerService, Ports, ServiceStreams};
 use antea_mpv_backend::{EngineMode, MpvEngine};
 use antea_storage::watch::DEBOUNCE;
-use antea_storage::{AppPaths, FsMediaLibrary, FsWatcher, TomlConfigStore};
+use antea_storage::{
+    AppPaths, FsMediaLibrary, FsWatcher, Palette, PaletteWatcher, TomlConfigStore,
+};
 use tokio::runtime::Handle;
 use tokio::sync::{mpsc, watch};
 use tokio_util::sync::CancellationToken;
@@ -83,6 +85,8 @@ pub struct GuiContext {
     pub cache_dir: PathBuf,
     /// Tope en bytes de la caché de miniaturas.
     pub preview_max_bytes: usize,
+    /// Paleta de antea-colors (la lee `PaletteSource`).
+    pub palette: watch::Receiver<Palette>,
     streams: Mutex<Option<ServiceStreams>>,
 }
 
@@ -108,6 +112,7 @@ pub struct GuiApp {
     /// Mantiene vivo el motor hasta el final de `main`.
     _engine: Arc<MpvEngine>,
     _watcher: Option<Arc<FsWatcher>>,
+    _palette: Option<PaletteWatcher>,
 }
 
 impl GuiApp {
@@ -156,6 +161,16 @@ impl GuiApp {
             }
         };
 
+        let (palette_watcher, palette) =
+            match PaletteWatcher::spawn(paths.palette_file.clone(), DEBOUNCE, cancel.child_token())
+            {
+                Ok((watcher, palette)) => (Some(watcher), palette),
+                Err(err) => {
+                    tracing::warn!(%err, "sin paleta de Antea; colores por defecto");
+                    (None, watch::channel(Palette::new()).1)
+                }
+            };
+
         let (intents, rx) = mpsc::channel(INTENT_CAPACITY);
         runtime.spawn(intent::run(
             service.clone(),
@@ -187,6 +202,7 @@ impl GuiApp {
             tracks: watch::Sender::new(Vec::new()),
             cache_dir: paths.cache_dir.clone(),
             preview_max_bytes,
+            palette,
         };
         if CONTEXT.set(context).is_err() {
             return Err("la GUI ya estaba inicializada".into());
@@ -194,6 +210,7 @@ impl GuiApp {
         Ok(Self {
             _engine: engine,
             _watcher: watcher,
+            _palette: palette_watcher,
         })
     }
 }

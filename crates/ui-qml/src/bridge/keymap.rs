@@ -145,6 +145,8 @@ pub fn action_name(action: Action) -> &'static str {
         Action::ToggleFullscreen => "toggle-fullscreen",
         Action::NextItem => "next-item",
         Action::PrevItem => "prev-item",
+        Action::TogglePlaylist => "toggle-playlist",
+        Action::ShowTracks => "show-tracks",
         Action::Quit => "quit",
     }
 }

@@ -46,6 +46,14 @@ vd-lavc-threads = "2"
 "n" = "next-item"
 "p" = "prev-item"
 "q" = "quit"
+# Atajos vim: h/l saltan, k/j suben y bajan el volumen.
+"h" = "seek-backward"
+"l" = "seek-forward"
+"k" = "volume-up"
+"j" = "volume-down"
+# Solo GUI: lista de la carpeta y panel de pistas.
+"Tab" = "toggle-playlist"
+"t" = "show-tracks"
 
 # Punto de reproducción (resume).
 [resume]

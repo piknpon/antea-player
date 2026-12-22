@@ -1,18 +1,25 @@
 // Controles sobre el video: QML puro, sin lógica de negocio. Lee las
 // propiedades del PlayerController y llama a sus invocables.
+// Franja inferior de 48 px con velo plano (DESIGN.md §3, variante OSD).
 import QtQuick
-import QtQuick.Controls
 import QtQuick.Layouts
+import org.antea.player
 
 Item {
     id: osd
 
     required property var player
+    /// Ítems de la playlist (los botones de anterior/siguiente solo con > 1).
+    property int itemCount: 0
+    property bool playlistOpen: false
+    property bool fullscreen: false
     /// Se pide abrir la playlist (lo atiende la ventana).
     signal playlistRequested()
+    signal fullscreenRequested()
     /// Visible mientras el ratón se mueve o un control está en uso.
     property bool shown: true
-    readonly property bool busy: seekBar.pressed || volumeBar.pressed || trackMenu.visible
+    readonly property bool tracksOpen: trackPanel.opened
+    readonly property bool busy: seekBar.pressed || volumeBar.pressed || tracksOpen || playlistOpen
 
     function formatTime(seconds) {
         if (!isFinite(seconds) || seconds < 0)
@@ -31,8 +38,13 @@ Item {
         hideTimer.restart();
     }
 
-    TrackMenu {
-        id: trackMenu
+    function openTracks() {
+        trackPanel.open();
+        poke();
+    }
+
+    TrackPanel {
+        id: trackPanel
         player: osd.player
         onClosed: osd.poke()
     }
@@ -49,35 +61,73 @@ Item {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom
-        height: 64
+        height: Theme.osdHeight
+        color: Theme.veilStrong
         opacity: osd.shown ? 1 : 0
         visible: opacity > 0
-        Behavior on opacity { NumberAnimation { duration: 200 } }
-        gradient: Gradient {
-            GradientStop { position: 0; color: "#00000000" }
-            GradientStop { position: 1; color: "#cc000000" }
+        Behavior on opacity { NumberAnimation { duration: Theme.fade } }
+
+        Rectangle {
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: parent.top
+            height: 1
+            color: Theme.outline
         }
 
         RowLayout {
             anchors.fill: parent
-            anchors.leftMargin: 16
-            anchors.rightMargin: 16
-            spacing: 12
+            anchors.leftMargin: Theme.margin
+            anchors.rightMargin: Theme.margin
+            spacing: 14
 
-            ToolButton {
-                text: osd.player.paused ? "▶" : "⏸"
-                font.pixelSize: 20
-                onClicked: { osd.player.playPause(); osd.poke(); }
+            RowLayout {
+                spacing: 0
+
+                OsdButton {
+                    visible: osd.itemCount > 1
+                    icon: "skip-back"
+                    onClicked: { osd.player.prev(); osd.poke(); }
+                }
+                OsdButton {
+                    enabled: osd.player.status !== 0
+                    opacity: enabled ? 1 : 0.35
+                    icon: osd.player.status === 2 ? "pause" : "play"
+                    iconSize: 20
+                    onClicked: { osd.player.playPause(); osd.poke(); }
+                }
+                OsdButton {
+                    visible: osd.itemCount > 1
+                    icon: "skip-forward"
+                    onClicked: { osd.player.next(); osd.poke(); }
+                }
             }
 
+            // Estado en una palabra (§5): «en curso» en tertiary.
             Label {
-                color: "white"
-                font.features: { "tnum": 1 }
-                text: osd.formatTime(seekBar.pressed ? seekBar.value : osd.player.position)
-                      + " / " + osd.formatTime(osd.player.duration)
+                visible: osd.player.status === 1 || osd.player.status === 4
+                text: osd.player.status === 1 ? qsTr("CARGANDO") : qsTr("TERMINADO")
+                color: osd.player.status === 1 ? Theme.tertiary : Theme.fgMuted
+                font.pixelSize: Theme.fontSmall
+                font.letterSpacing: Theme.spacingLabel
             }
 
-            Slider {
+            Row {
+                visible: osd.player.status !== 0
+                spacing: 6
+
+                Label {
+                    text: osd.formatTime(seekBar.pressed ? seekBar.value : osd.player.position)
+                    font.pixelSize: Theme.fontRow
+                }
+                Label {
+                    text: "/ " + osd.formatTime(osd.player.duration)
+                    color: Theme.fgMuted
+                    font.pixelSize: Theme.fontRow
+                }
+            }
+
+            OsdSlider {
                 id: seekBar
                 Layout.fillWidth: true
                 from: 0
@@ -111,33 +161,62 @@ Item {
                 }
             }
 
-            ToolButton {
-                text: qsTr("Lista")
-                onClicked: osd.playlistRequested()
-            }
+            // Volumen: dato secundario (fgMuted); la rueda sube o baja de 5 en 5.
+            RowLayout {
+                spacing: 8
 
-            ToolButton {
-                id: tracksButton
-                text: qsTr("Pistas")
-                onClicked: { trackMenu.popup(tracksButton, 0, -trackMenu.implicitHeight); osd.poke(); }
-            }
-
-            Label {
-                color: "white"
-                text: "🔊"
-            }
-
-            Slider {
-                id: volumeBar
-                Layout.preferredWidth: 110
-                from: 0
-                to: 100
-                stepSize: 1
-                Binding on value {
-                    when: !volumeBar.pressed
-                    value: osd.player.volume
+                Icon {
+                    name: osd.player.volume === 0 ? "volume-x" : (osd.player.volume < 50 ? "volume-1" : "volume-2")
+                    size: Theme.iconOsd
+                    color: Theme.fgMuted
                 }
-                onMoved: { osd.player.setVolume(Math.round(value)); osd.poke(); }
+                OsdSlider {
+                    id: volumeBar
+                    Layout.preferredWidth: 96
+                    fill: Theme.fgMuted
+                    from: 0
+                    to: 100
+                    stepSize: 1
+                    Binding on value {
+                        when: !volumeBar.pressed
+                        value: osd.player.volume
+                    }
+                    onMoved: { osd.player.setVolume(Math.round(value)); osd.poke(); }
+                }
+                Label {
+                    Layout.preferredWidth: 24
+                    horizontalAlignment: Text.AlignRight
+                    text: osd.player.volume
+                    color: Theme.fgMuted
+                    font.pixelSize: Theme.fontSmall + 1
+                }
+
+                WheelHandler {
+                    onWheel: event => {
+                        const step = event.angleDelta.y > 0 ? 5 : -5;
+                        osd.player.setVolume(Math.max(0, Math.min(100, osd.player.volume + step)));
+                        osd.poke();
+                    }
+                }
+            }
+
+            RowLayout {
+                spacing: 0
+
+                OsdButton {
+                    icon: "list-video"
+                    active: osd.playlistOpen
+                    onClicked: { osd.playlistRequested(); osd.poke(); }
+                }
+                OsdButton {
+                    icon: "captions"
+                    active: osd.tracksOpen
+                    onClicked: osd.openTracks()
+                }
+                OsdButton {
+                    icon: osd.fullscreen ? "minimize" : "maximize"
+                    onClicked: { osd.fullscreenRequested(); osd.poke(); }
+                }
             }
         }
     }

@@ -121,6 +121,10 @@ pub enum Action {
     NextItem,
     /// Ítem anterior de la playlist.
     PrevItem,
+    /// Abrir o cerrar la lista de la carpeta (solo GUI).
+    TogglePlaylist,
+    /// Abrir el panel de pistas (solo GUI).
+    ShowTracks,
     /// Salir.
     Quit,
 }
@@ -138,6 +142,13 @@ fn default_keybindings() -> BTreeMap<String, Action> {
         ("N", Action::NextItem),
         ("P", Action::PrevItem),
         ("Q", Action::Quit),
+        // Atajos vim (DESIGN §8): h/l saltan, k/j suben/bajan el volumen.
+        ("H", Action::SeekBackward),
+        ("L", Action::SeekForward),
+        ("K", Action::VolumeUp),
+        ("J", Action::VolumeDown),
+        ("Tab", Action::TogglePlaylist),
+        ("T", Action::ShowTracks),
     ]
     .into_iter()
     .map(|(k, a)| (k.to_owned(), a))

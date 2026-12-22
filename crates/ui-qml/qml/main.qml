@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Dialogs
+import QtQuick.Layouts
 import QtQuick.Window
 import org.antea.player
 
@@ -8,10 +9,12 @@ Window {
     width: 1280
     height: 720
     visible: true
-    color: "black"
+    color: Theme.videoBg
     title: player.title.length > 0 ? player.title + " — antea-player" : "antea-player"
 
     readonly property bool fullscreen: visibility === Window.FullScreen
+    /// Con un panel abierto solo valen sus teclas (DESIGN §8).
+    readonly property bool overlayOpen: playlistDrawer.opened || osd.tracksOpen
     /// Pasos de los atajos de salto y volumen.
     readonly property real seekStep: 5
     readonly property int volumeStep: 5
@@ -34,6 +37,8 @@ Window {
         case "toggle-fullscreen": toggleFullscreen(); break;
         case "next-item": player.next(); break;
         case "prev-item": player.prev(); break;
+        case "toggle-playlist": playlistDrawer.opened ? playlistDrawer.close() : playlistDrawer.open(); break;
+        case "show-tracks": osd.openTracks(); break;
         case "quit": root.close(); break;
         default: console.warn("acción desconocida:", action);
         }
@@ -55,6 +60,7 @@ Window {
             required property string keySequence
             required property string actionName
             sequences: [keySequence]
+            enabled: !root.overlayOpen
             context: Qt.ApplicationShortcut
             onActivated: root.perform(actionName)
         }
@@ -62,7 +68,7 @@ Window {
 
     Shortcut {
         sequence: "Esc"
-        enabled: root.fullscreen
+        enabled: root.fullscreen && !root.overlayOpen
         onActivated: root.visibility = Window.Windowed
     }
 
@@ -86,7 +92,32 @@ Window {
         anchors.fill: parent
     }
 
+    // Estado vacío: sin archivo abierto.
+    Column {
+        visible: player.status === 0 && player.title.length === 0
+        anchors.centerIn: parent
+        spacing: 8
+
+        Icon {
+            anchors.horizontalCenter: parent.horizontalCenter
+            name: "film"
+            size: 34
+            color: Theme.outline
+        }
+        Label {
+            anchors.horizontalCenter: parent.horizontalCenter
+            text: qsTr("Sin video")
+            font.pixelSize: 16
+        }
+        Label {
+            anchors.horizontalCenter: parent.horizontalCenter
+            text: qsTr("arrastra un archivo aquí · ctrl+o abrir · q salir")
+            color: Theme.fgMuted
+        }
+    }
+
     DropArea {
+        id: dropArea
         anchors.fill: parent
         keys: ["text/uri-list"]
         onDropped: drop => {
@@ -112,14 +143,42 @@ Window {
         id: osd
         anchors.fill: parent
         player: player
-        onPlaylistRequested: playlistDrawer.open()
+        itemCount: playlistDrawer.count
+        playlistOpen: playlistDrawer.opened
+        fullscreen: root.fullscreen
+        onPlaylistRequested: playlistDrawer.opened ? playlistDrawer.close() : playlistDrawer.open()
+        onFullscreenRequested: root.toggleFullscreen()
     }
 
     PlaylistDrawer {
         id: playlistDrawer
     }
 
-    // Aviso discreto al reanudar, con opción de empezar desde el principio.
+    // Respuesta al arrastrar un archivo: velo y marco de acento.
+    Rectangle {
+        anchors.fill: parent
+        visible: dropArea.containsDrag
+        color: Theme.veil
+
+        Rectangle {
+            anchors.centerIn: parent
+            width: dropLabel.implicitWidth + 2 * Theme.pad
+            height: 56
+            color: Theme.bg
+            border.width: Theme.border
+            border.color: Theme.primary
+
+            Label {
+                id: dropLabel
+                anchors.centerIn: parent
+                text: qsTr("Suelta para reproducir")
+                font.pixelSize: Theme.fontValue
+            }
+        }
+    }
+
+    // Aviso de reanudación (anatomía de toast, §9): franja izquierda primary;
+    // el cursor encima lo retiene.
     Rectangle {
         id: resumeNotice
         property real position: 0
@@ -130,43 +189,85 @@ Window {
             resumeTimer.restart();
         }
 
+        function startOver() {
+            player.seek(0);
+            visible = false;
+        }
+
         visible: false
         anchors.top: parent.top
         anchors.left: parent.left
-        anchors.margins: 16
-        radius: 6
-        color: "#cc202020"
-        width: noticeRow.implicitWidth + 24
-        height: noticeRow.implicitHeight + 16
+        anchors.margins: Theme.gap
+        width: noticeRow.implicitWidth + 3 + 2 * 14
+        height: 40
+        color: Theme.bg
+        border.width: 1
+        border.color: Theme.outline
 
-        Row {
+        Rectangle {
+            width: 3
+            anchors.left: parent.left
+            anchors.top: parent.top
+            anchors.bottom: parent.bottom
+            color: Theme.primary
+        }
+
+        RowLayout {
             id: noticeRow
-            anchors.centerIn: parent
-            spacing: 12
+            anchors.verticalCenter: parent.verticalCenter
+            anchors.left: parent.left
+            anchors.leftMargin: 17
+            spacing: 10
 
-            Text {
-                anchors.verticalCenter: parent.verticalCenter
-                color: "white"
-                text: qsTr("Reanudado en %1").arg(osd.formatTime(resumeNotice.position))
+            Label {
+                text: qsTr("REANUDADO")
+                color: Theme.fgMuted
+                font.pixelSize: Theme.fontSmall
+                font.letterSpacing: Theme.spacingLabel
             }
+            Label {
+                text: osd.formatTime(resumeNotice.position)
+                font.pixelSize: Theme.fontValue
+                font.bold: true
+            }
+            Rectangle {
+                Layout.preferredWidth: 1
+                Layout.preferredHeight: 16
+                color: Theme.outline
+            }
+            Rectangle {
+                Layout.preferredWidth: startOverRow.implicitWidth + 12
+                Layout.preferredHeight: 26
+                color: startOverMouse.containsMouse ? Theme.surface : "transparent"
 
-            Text {
-                anchors.verticalCenter: parent.verticalCenter
-                color: "#8ab4f8"
-                text: qsTr("Empezar desde el inicio")
-                font.underline: startOver.containsMouse
+                RowLayout {
+                    id: startOverRow
+                    anchors.centerIn: parent
+                    spacing: 6
+
+                    Icon {
+                        name: "rotate-ccw"
+                        size: 14
+                        color: Theme.primary
+                    }
+                    Label {
+                        text: qsTr("R desde el inicio")
+                        color: Theme.primary
+                    }
+                }
 
                 MouseArea {
-                    id: startOver
+                    id: startOverMouse
                     anchors.fill: parent
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
-                    onClicked: {
-                        player.seek(0);
-                        resumeNotice.visible = false;
-                    }
+                    onClicked: resumeNotice.startOver()
                 }
             }
+        }
+
+        HoverHandler {
+            onHoveredChanged: hovered ? resumeTimer.stop() : resumeTimer.restart()
         }
 
         Timer {
@@ -174,6 +275,12 @@ Window {
             interval: 6000
             onTriggered: resumeNotice.visible = false
         }
+    }
+
+    Shortcut {
+        sequence: "Shift+R"
+        enabled: resumeNotice.visible && !root.overlayOpen
+        onActivated: resumeNotice.startOver()
     }
 
     // Cierre asíncrono: se guarda el resume (≤ 500 ms) sin congelar la ventana.
