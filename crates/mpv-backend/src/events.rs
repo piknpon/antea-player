@@ -94,6 +94,7 @@ impl EventThread {
             dispatcher,
             tx,
             shutdown: Arc::clone(&shutdown),
+            last_duration: None,
         };
         let join = std::thread::Builder::new()
             .name("mpv-events".into())
@@ -133,10 +134,15 @@ struct Pump {
     dispatcher: Arc<Dispatcher>,
     tx: mpsc::Sender<PlayerEvent>,
     shutdown: Arc<AtomicBool>,
+    /// Última duración emitida (las fuentes tipo directo la cambian en cada frame).
+    last_duration: Option<Duration>,
 }
 
+/// Cambio mínimo de duración para emitir un nuevo `Duration`.
+const DURATION_STEP: Duration = Duration::from_millis(500);
+
 impl Pump {
-    fn run(self) {
+    fn run(mut self) {
         tracing::debug!("hilo mpv-events iniciado");
         while !self.shutdown.load(Ordering::SeqCst) {
             // SAFETY: el handle vive mientras exista `self.handle` (Arc) y este
@@ -148,7 +154,9 @@ impl Pump {
                 break;
             }
             for out in self.translate(event) {
-                self.emit(out);
+                if self.is_new(&out) {
+                    self.emit(out);
+                }
             }
         }
         // `Shutdown` es siempre el último evento.
@@ -193,6 +201,26 @@ impl Pump {
                 Vec::new()
             }
             _ => Vec::new(),
+        }
+    }
+
+    /// Filtra `Duration` casi iguales y recuerda la duración del archivo.
+    fn is_new(&mut self, event: &PlayerEvent) -> bool {
+        match event {
+            PlayerEvent::FileLoaded { duration, .. } => {
+                self.last_duration = *duration;
+                true
+            }
+            PlayerEvent::Duration(d) => {
+                let changed = self
+                    .last_duration
+                    .is_none_or(|last| last.abs_diff(*d) >= DURATION_STEP);
+                if changed {
+                    self.last_duration = Some(*d);
+                }
+                changed
+            }
+            _ => true,
         }
     }
 
