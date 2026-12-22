@@ -189,6 +189,12 @@ impl std::fmt::Debug for RenderHandle {
     }
 }
 
+/// Trampolín de `get_proc_address` para `mpv_render_context_create`.
+///
+/// # Safety
+/// Solo lo llama libmpv: `ctx` es el `GetProcAddress` registrado en
+/// [`RenderHandle::new`] (vivo mientras exista el contexto) o NULL, y `name`
+/// es NULL o una cadena C terminada en NUL válida durante la llamada.
 unsafe extern "C" fn get_proc_address_trampoline(
     ctx: *mut c_void,
     name: *const c_char,
@@ -205,6 +211,11 @@ unsafe extern "C" fn get_proc_address_trampoline(
     catch_unwind(AssertUnwindSafe(|| resolve(name))).unwrap_or(ptr::null_mut())
 }
 
+/// Trampolín del aviso de frame nuevo (`mpv_render_context_set_update_callback`).
+///
+/// # Safety
+/// Solo lo llama libmpv: `ctx` es el `UpdateCallback` registrado en
+/// `set_update_callback`, vivo hasta después de `mpv_render_context_free`, o NULL.
 unsafe extern "C" fn update_trampoline(ctx: *mut c_void) {
     if ctx.is_null() {
         return;

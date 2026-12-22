@@ -1,0 +1,104 @@
+# Auditoría de restricciones (T06-02)
+
+Fecha: 2026-12-22 · Commit base: `28a3024` (T06-01) · Spec: `docs/base/antea-player.md`.
+
+Cada regla del spec lleva sus pruebas: un comando o un `archivo:símbolo`.
+Si alguna se desvía, se indica la tarea que la recoge.
+
+## Comandos
+
+Todos pasan en `nix-shell`.
+
+| Comando | Resultado |
+|---|---|
+| `cargo fmt --all --check` | ✅ |
+| `./scripts/check-arch.sh` | ✅ las 6 secciones: dependencias de core, decodificadores, `unsafe`, `SAFETY`, frames en CPU, canales |
+| `cargo clippy --workspace --all-targets --all-features -- -D warnings` | ✅ sin avisos (incluye `disallowed-methods` de `clippy.toml`) |
+| `cargo test --workspace` | ✅ 153 tests, 0 fallos |
+| `cargo deny check` | ⏭️ no ejecutado (opcional): `cargo-deny` no está instalado; sustituido por `cargo tree -d` (abajo) |
+
+`cargo tree -d -e normal` solo muestra duplicados transitivos de compilación:
+`thiserror` 1.x lo trae `clang-format` (vía `cxx-qt-gen`), y `syn` 3.x lo
+trae `clap_derive`. Ninguno llega al código de ejecución de `antea-core`.
+
+## §1 Visión
+
+| Regla | Pruebas | Estado |
+|---|---|---|
+| Arranque instantáneo | `docs/performance.md`: primer frame 193 ms; carga en CLI 83 ms | ✅ |
+| `hwdec=auto-safe` | `mpv-backend/src/settings.rs` (opción base, con test); `antea-cli probe` muestra `vaapi`/`vaapi-copy` (T04-02) | ✅ |
+| Pistas, playlist ligera, resume | T05-07, T05-08 y T05-10; tests de `core::service` y `storage::resume` | ✅ |
+| Zero-copy: los frames nunca pasan por CPU en Rust ni por `QImage` | `ui-qml/cpp/videoitem.cpp`: `MpvRenderer` dibuja con `mpv_render_context_render` sobre el FBO de Qt (`video.rs: VideoRenderer::render`); `check-arch` §5 | ✅ |
+
+## §2 Arquitectura hexagonal
+
+| Regla | Pruebas | Estado |
+|---|---|---|
+| Dependencias `adapters → core`, nunca al revés | `crates/core/Cargo.toml`: solo `serde`, `thiserror`, `tracing`, `tokio`, `tokio-util` | ✅ |
+| core: sin libmpv, FFI, `unsafe`, Qt ni clap | `core/src/lib.rs`: `#![forbid(unsafe_code)]`; `check-arch` §1 | ✅ |
+| core: modelos `MediaItem`, `Playlist`, `PlaybackState`, `TrackInfo`, `PlayerCommand`, `PlayerEvent` | `core/src/model/{media,state,track,command}.rs`, `core/src/playlist.rs` | ✅ |
+| Puertos `PlaybackEngine`, `MediaLibraryStore`, `ConfigStore` | `core/src/ports/{engine,library,config}.rs`; los fakes de `testutil` los implementan | ✅ |
+| mpv-backend: único crate con libmpv y `unsafe`, siempre con `// SAFETY:` | `check-arch` §3 y §4. La lista blanca de ui-qml solo contiene los puentes cxx/cxx-qt (`bridge/*.rs`), donde la sintaxis exige `unsafe extern`; sus bloques también llevan `SAFETY` | ✅ |
+| mpv-backend: implementa `PlaybackEngine` | `mpv-backend/src/engine.rs` (`MpvEngine`) | ✅ |
+| mpv-backend: límites de memoria del demuxer | `settings.rs`: `demuxer-max-bytes=64MiB`, `demuxer-max-back-bytes=16MiB` (con test) | ✅ |
+| mpv-backend: handle controlado para el render, sin puntero crudo hacia core | `render.rs`: `RenderHandle` (privado, lo crea `MpvEngine::create_render_handle`); core no lo conoce | ✅ |
+| cli: reproducir, inspeccionar y probar sin GUI | `antea-cli play/inspect/tracks/probe`; `cli/tests/cli.rs` contra el binario real | ✅ |
+| ui-qml: un item mínimo que solo renderiza cuando mpv avisa | `MpvVideoItem` (`QQuickFramebufferObject`): `UpdateNotifier` → `update()`; en pausa, 0 renders tras el primero (T05-03) | ✅ |
+| ui-qml: OSD, barra, pistas y drawer en QML puro, alimentados por propiedades reactivas | `qml/Osd.qml`, `TrackPanel.qml`, `PlaylistDrawer.qml`; propiedades de `PlayerController`, `TrackListModel` y `PlaylistModel` | ✅ |
+
+### Revisión de `// SAFETY:`
+
+Revisados uno a uno:
+- `mpv-backend`: `handle.rs`, `events.rs`, `node.rs`, `render.rs` y `sys.rs`;
+- los puentes de `ui-qml`: `bridge/*.rs` y `cpp/videobridge.h`.
+
+Cada justificación nombra la invariante concreta: validez del handle,
+cadenas C terminadas en NUL, vida de los callbacks hasta
+`mpv_render_context_free`, y un único hilo en `mpv_wait_event`. Cambios
+hechos en esta auditoría:
+- `render.rs`: sección `# Safety` en la documentación de los trampolines
+  `extern "C"` (`get_proc_address_trampoline` y `update_trampoline`).
+- `bridge/{playlist,tracks,keymap}.rs`: `SAFETY` en los bloques
+  `unsafe extern "RustQt"`. Declaran métodos heredados de
+  `QAbstractListModel` con sus firmas de Qt; solo se llaman desde el hilo de
+  Qt y cada `begin*` va con su `end*`.
+- `handle.rs`: `setlocale(LC_NUMERIC, "C")`, documentado al añadirlo
+  (commit `9f5eeaa`).
+
+## §3 Hilos, concurrencia y recursos
+
+| Regla | Pruebas | Estado |
+|---|---|---|
+| `mpv_wait_event` en un `std::thread` dedicado, nunca en tokio | `mpv-backend/src/events.rs`: hilo `mpv-events` (`thread::Builder::name`); es la única llamada a `mpv_wait_event` | ✅ |
+| tokio para la E/S: escaneo, subtítulos, guardado con debounce y watchers | Hilos `antea-tokio` (`ui-qml/src/runtime.rs`, `cli/src/main.rs`); `storage::{scan,watch,resume,palette}` son async | ✅ |
+| Hilo de Qt: solo propiedades QML y render; sin libmpv bloqueante | Los invocables de `PlayerController` solo hacen `try_send` de un `UiIntent` (`controller.rs: send`). El estado llega con `CxxQtThread::queue`. El render (`mpv_render_context_*`) corre en el hilo de render de Qt, no en el de la UI. Las miniaturas usan su propio mpv desde tokio (`previews.rs`) | ✅ |
+| Anti-spam hacia QML (≥ 100 ms o eventos discretos) | `ui-qml/src/ui_state.rs`: `POSITION_INTERVAL = 100 ms` (`UiSync`); `core::coalesce`; medido en T05-04: 10 actualizaciones/s | ✅ |
+| Lazy loading: reproduce de inmediato y escanea después | `core::service`: `Load` antes del escaneo (lotes de 64). Miniaturas solo para filas visibles con el drawer abierto (`Loader active: position > 0`). Bench: 500 ≈ 1 archivo (±3 %) | ✅ |
+| Lazy reload con debounce, sin reiniciar libmpv, cancelando con `CancellationToken` | `storage/src/watch.rs` (300 ms, cancela la recarga anterior); `core/src/reload.rs` (`options_diff` aplica opciones en caliente); la paleta usa el mismo patrón | ✅ |
+| Solo canales acotados | `clippy.toml` (`disallowed-methods`: `unbounded_channel`, `std::sync::mpsc::channel`); `check-arch` §6; los `mpsc::channel(N)` llevan capacidades con nombre | ✅ |
+
+Observación: `MpvEngine::new` (`mpv_create`, `mpv_initialize` y
+`observe_property`) corre en el hilo principal antes de crear la aplicación
+Qt, y el motor se destruye después de cerrar el bucle de eventos. Ninguna de
+las dos cosas ocurre mientras la UI está activa, así que no bloquea la
+interfaz. Es inicialización, no las llamadas a `mpv_command` o
+`mpv_get_property` que prohíbe §4.
+
+## §4 Restricciones negativas
+
+| Regla | Pruebas | Estado |
+|---|---|---|
+| Sin `ffmpeg-next`, `cpal`, `gstreamer` ni decodificadores manuales | `check-arch` §2 (`cargo tree` de todo el workspace) | ✅ |
+| Sin frames en `Vec<u8>` ni `QImage` | `check-arch` §5; las miniaturas son JPEG en disco que QML carga con `cache: false` | ✅ |
+| Sin tipos de libmpv en core | core no depende de `antea-mpv-backend` (`check-arch` §1); el módulo `sys` (bindgen) es privado de mpv-backend (`mod sys;` en `lib.rs`) | ✅ |
+| Sin `mpv_get_property` ni `mpv_command` bloqueantes desde el hilo de Qt | `grep` de `.property(` fuera del backend: solo `cli/src/cmd/inspect.rs`, dentro de `spawn_blocking`. Las órdenes van por `mpv_command_async` (`commands.rs: Dispatcher`) | ✅ |
+| Cachés auxiliares con tope en bytes y LRU | `core/src/cache.rs` (`ByteLruCache`, con tests); `previews.rs` usa `Config.cache.preview_max_bytes` y borra el archivo al expulsar la entrada | ✅ |
+
+## Desvíos abiertos
+
+| Desvío | Tarea |
+|---|---|
+| Memoria de la GUI reproduciendo 1080p: PSS 162 MiB, por encima del presupuesto de 150 MiB (§1, "potencia siendo pequeño") | [T06-04](task/T06-04-memoria-gui.md) |
+| `strip = true` aún no está en `[profile.release]` | T06-03 |
+
+No hay desvíos abiertos en §2, §3 ni §4.

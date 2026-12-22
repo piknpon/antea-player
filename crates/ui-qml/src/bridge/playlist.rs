@@ -35,6 +35,10 @@ pub mod qobject {
         fn jump(self: &PlaylistModel, row: i32);
     }
 
+    // SAFETY: declara métodos heredados de `QAbstractListModel` y overrides con
+    // sus firmas exactas de Qt (cxx-qt genera y comprueba el C++). Solo se
+    // llaman desde el hilo de Qt, y cada `begin*` va emparejado con su `end*`
+    // con filas válidas para el estado del modelo.
     unsafe extern "RustQt" {
         #[inherit]
         #[cxx_name = "beginInsertRows"]
