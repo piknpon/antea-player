@@ -15,6 +15,9 @@ path = "src/main.rs"
 antea-core.workspace = true
 antea-mpv-backend.workspace = true
 antea-storage.workspace = true
+clap.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
 
 [lints]
 workspace = true

@@ -9,6 +9,8 @@ publish.workspace = true
 
 [dependencies]
 antea-core.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
 
 # Cargo no permite sobrescribir una sola lint del workspace: se replica la tabla
 # completa y se cambia `unsafe_code` a `allow` de forma explícita. Todo bloque

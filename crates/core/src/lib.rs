@@ -1,4 +1,9 @@
 //! `antea-core`: dominio, estado y puertos de antea-player.
 //!
-//! Este crate es Rust 100 % seguro y no conoce `libmpv`, Qt ni la CLI.
+//! Este crate es Rust 100 % seguro y no conoce `libmpv`, Qt ni la CLI
+//! (ver `docs/base/antea-player.md` §2.1).
 #![forbid(unsafe_code)]
+
+pub mod error;
+
+pub use error::{Error, Result};

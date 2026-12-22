@@ -32,3 +32,5 @@ Dependencias unidireccionales: `adapters -> core`, nunca al revés.
 - se usa un canal no acotado.
 
 `clippy.toml` prohíbe además `tokio::sync::mpsc::unbounded_channel` y `std::sync::mpsc::channel`.
+
+Convenciones de errores y logging: [`CONTRIBUTING.md`](CONTRIBUTING.md).

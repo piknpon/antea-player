@@ -13,6 +13,8 @@ path = "src/main.rs"
 
 [dependencies]
 antea-core.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
 
 [lints]
 workspace = true

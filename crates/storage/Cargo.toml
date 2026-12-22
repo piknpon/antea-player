@@ -9,6 +9,8 @@ publish.workspace = true
 
 [dependencies]
 antea-core.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
 
 [lints]
 workspace = true
