@@ -12,6 +12,7 @@ antea-core.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
 tokio = { workspace = true, features = ["fs", "sync", "rt", "time", "macros"] }
+tokio-util.workspace = true
 
 [dev-dependencies]
 tempfile = "3"
