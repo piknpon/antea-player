@@ -23,10 +23,23 @@ unsafe impl Send for MpvHandle {}
 // concurrentes sobre el mismo handle.
 unsafe impl Sync for MpvHandle {}
 
+/// libmpv rechaza crear un handle si `LC_NUMERIC` no es `"C"` ("Non-C locale
+/// detected"), y Qt fija el locale del entorno al crear la aplicación: los
+/// handles creados después (p. ej. el de miniaturas) fallarían sin esto.
+fn ensure_c_numeric_locale() {
+    // SAFETY: `setlocale` recibe una categoría válida y una cadena C estática
+    // terminada en NUL; el puntero devuelto no se usa. Solo cambia
+    // `LC_NUMERIC`, como exige la documentación de libmpv para apps Qt.
+    unsafe {
+        libc::setlocale(libc::LC_NUMERIC, c"C".as_ptr());
+    }
+}
+
 impl MpvHandle {
     /// Crea un handle sin inicializar (las opciones se fijan antes de
     /// [`initialize`](Self::initialize)).
     pub(crate) fn new() -> Result<Self> {
+        ensure_c_numeric_locale();
         // SAFETY: `mpv_create` no tiene precondiciones; devuelve un handle
         // nuevo o NULL si falta memoria.
         let raw = unsafe { sys::mpv_create() };
