@@ -113,7 +113,11 @@ while IFS= read -r file; do
             sub(/\/\/.*/, "", code)
             if (code ~ /(^|[^[:alnum:]_])unsafe[[:space:]]*(\{|impl([^[:alnum:]_]|$))/) {
                 found = 0
-                for (i = NR - 1; i >= 1 && is_comment(lines[i]); i--) {
+                # rustfmt puede partir `let x =` / `unsafe { … }`: se salta la
+                # cabecera de la sentencia (líneas que terminan en `=`).
+                start = NR - 1
+                while (start >= 1 && !is_comment(lines[start]) && lines[start] ~ /=[[:space:]]*$/) start--
+                for (i = start; i >= 1 && is_comment(lines[i]); i--) {
                     if (lines[i] ~ /SAFETY:/) { found = 1; break }
                 }
                 # Comentario SAFETY en la misma línea, antes del bloque.
