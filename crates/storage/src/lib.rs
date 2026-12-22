@@ -1,11 +1,13 @@
 //! `antea-storage`: persistencia y configuración en disco (XDG, TOML).
 
+pub mod config;
 pub mod error;
 pub mod library;
 pub mod paths;
 pub mod resume;
 pub mod scan;
 
+pub use config::{parse_config, TomlConfigStore};
 pub use error::{Error, Result};
 pub use library::FsMediaLibrary;
 pub use paths::AppPaths;

@@ -1,0 +1,62 @@
+# Configuración de antea-player — copia en ~/.config/antea-player/config.toml
+# (o $XDG_CONFIG_HOME/antea-player/config.toml, o $ANTEA_CONFIG_DIR/config.toml).
+#
+# Todas las claves son opcionales: un archivo vacío equivale a los valores por
+# defecto que se muestran aquí. Los cambios se aplican en caliente al guardar.
+
+# Perfil cuyas opciones se aplican sobre [mpv_options] (clave de [profiles]).
+# active_profile = "calidad"
+
+# Opciones de mpv (como `--clave=valor`). antea-player ya fija valores seguros:
+# hwdec=auto-safe, demuxer-max-bytes=64MiB, demuxer-max-back-bytes=16MiB,
+# cache=auto, config=no… Aquí puedes cambiarlos. `wid` (y `vo` en la GUI) se
+# ignoran.
+[mpv_options]
+# hwdec = "auto-safe"
+# demuxer-max-bytes = "64MiB"
+# demuxer-max-back-bytes = "16MiB"
+# volume-max = "130"
+# sub-auto = "fuzzy"
+# slang = "spa,es,eng,en"
+# alang = "spa,es,jpn,eng"
+
+# Perfiles: conjuntos de opciones de mpv con nombre.
+[profiles.calidad]
+scale = "ewa_lanczossharp"
+deband = "yes"
+
+[profiles.bajo-consumo]
+hwdec = "auto-copy-safe"
+vd-lavc-threads = "2"
+
+# Atajos de teclado: tecla → acción. Teclas con nombres de Qt ("Space", "Left",
+# "PgUp", "F11", "Ctrl+O", letras…). Si defines esta tabla, reemplaza todos los
+# atajos por defecto. Acciones: play-pause, seek-forward, seek-backward,
+# volume-up, volume-down, toggle-fullscreen, next-item, prev-item, quit y
+# { next-track = "audio" | "sub" | "video" }.
+[keybindings]
+"Space" = "play-pause"
+"Right" = "seek-forward"
+"Left" = "seek-backward"
+"Up" = "volume-up"
+"Down" = "volume-down"
+"a" = { next-track = "audio" }
+"s" = { next-track = "sub" }
+"f" = "toggle-fullscreen"
+"n" = "next-item"
+"p" = "prev-item"
+"q" = "quit"
+
+# Punto de reproducción (resume).
+[resume]
+enabled = true
+# No se guarda ni se aplica antes de estos segundos.
+min_position_secs = 5
+# A partir de esta fracción de la duración el archivo cuenta como visto.
+max_ratio = 0.95
+# Como mucho un guardado cada N segundos mientras se reproduce.
+save_interval_secs = 5
+
+# Topes de cachés auxiliares (en bytes).
+[cache]
+preview_max_bytes = 33554432 # 32 MiB

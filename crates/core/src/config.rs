@@ -132,16 +132,94 @@ fn default_keybindings() -> BTreeMap<String, Action> {
         ("Left", Action::SeekBackward),
         ("Up", Action::VolumeUp),
         ("Down", Action::VolumeDown),
-        ("a", Action::NextTrack(TrackKind::Audio)),
-        ("s", Action::NextTrack(TrackKind::Sub)),
-        ("f", Action::ToggleFullscreen),
-        ("n", Action::NextItem),
-        ("p", Action::PrevItem),
-        ("q", Action::Quit),
+        ("A", Action::NextTrack(TrackKind::Audio)),
+        ("S", Action::NextTrack(TrackKind::Sub)),
+        ("F", Action::ToggleFullscreen),
+        ("N", Action::NextItem),
+        ("P", Action::PrevItem),
+        ("Q", Action::Quit),
     ]
     .into_iter()
     .map(|(k, a)| (k.to_owned(), a))
     .collect()
+}
+
+/// Normaliza un atajo a su forma canónica (texto portable de `QKeySequence`):
+/// modificadores en orden fijo `Ctrl+Alt+Shift+Meta+` y la tecla con su
+/// nombre Qt (`Space`, `Left`, `Esc`, `PgUp`, `F5`, …); las letras van en
+/// mayúscula, como en Qt. Devuelve `None` si no es un atajo válido.
+///
+/// ```
+/// use antea_core::config::canonical_key;
+/// assert_eq!(canonical_key("shift+ctrl+a").as_deref(), Some("Ctrl+Shift+A"));
+/// assert_eq!(canonical_key("pageup").as_deref(), Some("PgUp"));
+/// assert_eq!(canonical_key("Ctrl++").as_deref(), Some("Ctrl++"));
+/// assert_eq!(canonical_key("Ctrl+Nada"), None);
+/// ```
+pub fn canonical_key(text: &str) -> Option<String> {
+    let text = text.trim();
+    let (mods, key) = match text.strip_suffix("++") {
+        Some(rest) => (rest, "+"),
+        None if text == "+" => ("", "+"),
+        None => match text.rsplit_once('+') {
+            Some((mods, key)) => (mods, key),
+            None => ("", text),
+        },
+    };
+    let mut flags = [false; 4];
+    for m in mods.split('+').filter(|m| !m.is_empty()) {
+        let idx = match m.to_ascii_lowercase().as_str() {
+            "ctrl" | "control" => 0,
+            "alt" => 1,
+            "shift" => 2,
+            "meta" | "super" | "win" => 3,
+            _ => return None,
+        };
+        if std::mem::replace(&mut flags[idx], true) {
+            return None;
+        }
+    }
+    let key = key_name(key)?;
+    let mut out = String::new();
+    for (on, name) in flags.iter().zip(["Ctrl+", "Alt+", "Shift+", "Meta+"]) {
+        if *on {
+            out.push_str(name);
+        }
+    }
+    out.push_str(&key);
+    Some(out)
+}
+
+fn key_name(key: &str) -> Option<String> {
+    let mut chars = key.chars();
+    if let (Some(c), None) = (chars.next(), chars.next()) {
+        return (!c.is_whitespace() && !c.is_control()).then(|| c.to_uppercase().collect());
+    }
+    let lower = key.to_ascii_lowercase();
+    let named = match lower.as_str() {
+        "space" => "Space",
+        "left" => "Left",
+        "right" => "Right",
+        "up" => "Up",
+        "down" => "Down",
+        "return" | "enter" => "Return",
+        "esc" | "escape" => "Esc",
+        "tab" => "Tab",
+        "backspace" => "Backspace",
+        "del" | "delete" => "Del",
+        "ins" | "insert" => "Ins",
+        "home" => "Home",
+        "end" => "End",
+        "pgup" | "pageup" => "PgUp",
+        "pgdown" | "pagedown" => "PgDown",
+        "plus" => "+",
+        "minus" => "-",
+        _ => {
+            let n: u8 = lower.strip_prefix('f')?.parse().ok()?;
+            return (1..=24).contains(&n).then(|| format!("F{n}"));
+        }
+    };
+    Some(named.to_owned())
 }
 
 /// Ajustes de *resume*.
@@ -271,6 +349,45 @@ mod tests {
         assert_eq!(config.resume.save_interval(), Duration::from_secs(10));
         assert!(config.resume.enabled);
         assert_eq!(config.effective_mpv_options(), opts(&[("hwdec", "no")]));
+    }
+
+    #[test]
+    fn canonical_keys() {
+        let ok = [
+            ("a", "A"),
+            ("A", "A"),
+            ("space", "Space"),
+            ("Right", "Right"),
+            ("ctrl+o", "Ctrl+O"),
+            ("Shift+Ctrl+Left", "Ctrl+Shift+Left"),
+            ("meta+alt+f11", "Alt+Meta+F11"),
+            ("+", "+"),
+            ("Ctrl++", "Ctrl++"),
+            ("Shift+plus", "Shift++"),
+            ("escape", "Esc"),
+            ("[", "["),
+        ];
+        for (input, expected) in ok {
+            assert_eq!(canonical_key(input).as_deref(), Some(expected), "{input}");
+        }
+        for bad in [
+            "",
+            "Ctrl+",
+            "Hyper+a",
+            "Ctrl+Ctrl+a",
+            "F25",
+            "F0",
+            "ab",
+            "Nada",
+        ] {
+            assert_eq!(canonical_key(bad), None, "{bad:?}");
+        }
+        for key in default_keybindings().keys() {
+            assert!(
+                canonical_key(key).is_some(),
+                "atajo por defecto no válido: {key}"
+            );
+        }
     }
 
     #[test]
