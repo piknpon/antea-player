@@ -127,6 +127,7 @@ dependencies = [
  "cxx-qt",
  "cxx-qt-build",
  "cxx-qt-lib",
+ "tempfile",
  "tokio",
  "tokio-util",
  "tracing",

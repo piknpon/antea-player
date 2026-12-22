@@ -5,6 +5,8 @@ mod bridge;
 mod events;
 mod intent;
 mod logging;
+mod playlist_diff;
+mod previews;
 mod runtime;
 mod ui_state;
 mod video;

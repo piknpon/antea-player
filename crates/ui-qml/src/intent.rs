@@ -27,8 +27,6 @@ pub enum UiIntent {
     SetVolume(i32),
     Next,
     Prev,
-    // TEMPORAL: lo usa el drawer de playlist (T05-08).
-    #[allow(dead_code)]
     Jump(usize),
     SelectTrack {
         kind: TrackKind,

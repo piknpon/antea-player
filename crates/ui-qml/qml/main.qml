@@ -40,5 +40,10 @@ Window {
         id: osd
         anchors.fill: parent
         player: player
+        onPlaylistRequested: playlistDrawer.open()
+    }
+
+    PlaylistDrawer {
+        id: playlistDrawer
     }
 }

@@ -7,6 +7,7 @@ fn main() {
     CxxQtBuilder::new_qml_module(QmlModule::new("org.antea.player").qml_files([
         "qml/main.qml",
         "qml/Osd.qml",
+        "qml/PlaylistDrawer.qml",
         "qml/TrackMenu.qml",
     ]))
     .qt_module("Gui")
@@ -16,6 +17,7 @@ fn main() {
     .files([
         "src/bridge/controller.rs",
         "src/bridge/graphics.rs",
+        "src/bridge/playlist.rs",
         "src/bridge/tracks.rs",
         "src/bridge/video.rs",
     ])

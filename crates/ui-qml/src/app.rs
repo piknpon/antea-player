@@ -81,6 +81,10 @@ pub struct GuiContext {
     pub cancel: CancellationToken,
     /// Pistas actuales (las publica el puente de eventos; las leen los `TrackListModel`).
     pub tracks: watch::Sender<Vec<TrackInfo>>,
+    /// Directorio de cachés desechables (miniaturas).
+    pub cache_dir: PathBuf,
+    /// Tope en bytes de la caché de miniaturas.
+    pub preview_max_bytes: usize,
     streams: Mutex<Option<ServiceStreams>>,
 }
 
@@ -173,6 +177,8 @@ impl GuiApp {
             });
         }
 
+        let preview_max_bytes =
+            usize::try_from(store.current().cache.preview_max_bytes).unwrap_or(usize::MAX);
         let context = GuiContext {
             intents,
             service,
@@ -181,6 +187,8 @@ impl GuiApp {
             cancel,
             streams: Mutex::new(Some(streams)),
             tracks: watch::Sender::new(Vec::new()),
+            cache_dir: paths.cache_dir.clone(),
+            preview_max_bytes,
         };
         if CONTEXT.set(context).is_err() {
             return Err("la GUI ya estaba inicializada".into());

@@ -8,6 +8,8 @@ Item {
     id: osd
 
     required property var player
+    /// Se pide abrir la playlist (lo atiende la ventana).
+    signal playlistRequested()
     /// Visible mientras el ratón se mueve o un control está en uso.
     property bool shown: true
     readonly property bool busy: seekBar.pressed || volumeBar.pressed || trackMenu.visible
@@ -107,6 +109,11 @@ Item {
                         lastSent = -1;
                     }
                 }
+            }
+
+            ToolButton {
+                text: qsTr("Lista")
+                onClicked: osd.playlistRequested()
             }
 
             ToolButton {
