@@ -1,5 +1,7 @@
 //! Casos de uso: abrir con arranque instantáneo, navegación y *resume*.
 
+mod resume_saver;
+
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -15,6 +17,8 @@ use crate::ports::{ConfigStore, MediaLibraryStore, PlaybackEngine, SCAN_BATCH_CA
 use crate::resume::{ResumeKey, ResumePoint, ResumePolicy};
 use crate::sync::lock;
 use crate::Result;
+
+use resume_saver::SaverHandle;
 
 /// Capacidad del canal de eventos que [`PlayerService::start`] entrega a la UI.
 pub const UI_EVENT_CAPACITY: usize = 64;
@@ -69,6 +73,7 @@ struct Inner {
     cancel: CancellationToken,
     session: Mutex<Session>,
     playlist_tx: watch::Sender<PlaylistSnapshot>,
+    saver: Mutex<Option<SaverHandle>>,
 }
 
 #[derive(Default)]
@@ -113,17 +118,30 @@ impl PlayerService {
                 cancel: CancellationToken::new(),
                 session: Mutex::new(Session::default()),
                 playlist_tx: watch::Sender::new(PlaylistSnapshot::default()),
+                saver: Mutex::new(None),
             }),
         }
     }
 
     /// Toma los eventos del motor y lanza la coalescencia, el bucle que
     /// reacciona a los eventos (resume tras `FileLoaded`, avance de playlist al
-    /// terminar). Llamar una sola vez.
+    /// terminar) y el guardado de *resume*. Llamar una sola vez.
     pub fn start(&self) -> Result<ServiceStreams> {
         let raw = self.inner.ports.engine.take_events()?;
         let _rt = self.inner.rt.enter();
         let (state, mut discrete) = spawn_coalesced(raw);
+
+        let resume = self.inner.ports.config.current().resume;
+        if resume.enabled {
+            let saver = resume_saver::spawn(
+                state.clone(),
+                self.inner.ports.library.clone(),
+                resume.policy(),
+                resume.save_interval(),
+                self.inner.cancel.child_token(),
+            );
+            *lock(&self.inner.saver) = Some(saver);
+        }
 
         let (ui_tx, ui_rx) = mpsc::channel(UI_EVENT_CAPACITY);
         let service = self.clone();
@@ -243,6 +261,16 @@ impl PlayerService {
             }
             _ => {}
         }
+    }
+
+    /// Guarda la última posición (aunque no haya vencido el *debounce*) y
+    /// cancela todas las tareas en segundo plano.
+    pub async fn shutdown(&self) {
+        let saver = lock(&self.inner.saver).take();
+        if let Some(saver) = saver {
+            saver.shutdown().await;
+        }
+        self.inner.cancel.cancel();
     }
 }
 

@@ -22,7 +22,10 @@ struct Fixture {
 }
 
 fn fixture(library: InMemoryLibrary) -> Fixture {
-    let config = Config::default();
+    fixture_with(library, Config::default())
+}
+
+fn fixture_with(library: InMemoryLibrary, config: Config) -> Fixture {
     let engine = Arc::new(FakeEngine::new());
     let library = Arc::new(library);
     let service = PlayerService::new(
@@ -248,4 +251,139 @@ async fn late_resume_lookup_is_ignored_after_end_of_file() {
         .await;
     tokio::time::sleep(secs(3)).await;
     assert!(!f.engine.commands().iter().any(is_seek));
+}
+
+// --- T01-10: guardado de resume con debounce --------------------------------
+
+#[tokio::test(start_paused = true)]
+async fn sixty_seconds_of_playback_save_at_most_13_times() {
+    let f = fixture(InMemoryLibrary::new().with_folder("/v", &["a.mkv"]));
+    let _streams = f.service.start().unwrap();
+    f.service.open("/v/a.mkv").unwrap();
+    f.engine.emit(loaded("/v/a.mkv", 3_600)).await;
+    for i in 0..=600 {
+        f.engine.emit(PlayerEvent::Position(ms(i * 100))).await;
+        tokio::time::sleep(ms(100)).await;
+    }
+    let saves = f.library.save_count();
+    assert!((10..=13).contains(&saves), "{saves} guardados");
+    let saved = f.library.resume_for(Path::new("/v/a.mkv")).unwrap();
+    assert!(
+        saved.position >= secs(55),
+        "último guardado en {:?}",
+        saved.position
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn pause_flushes_immediately() {
+    let f = fixture(InMemoryLibrary::new().with_folder("/v", &["a.mkv"]));
+    let _streams = f.service.start().unwrap();
+    f.service.open("/v/a.mkv").unwrap();
+    f.engine.emit(loaded("/v/a.mkv", 100)).await;
+    f.engine.emit(PlayerEvent::Position(secs(20))).await;
+    f.engine.emit(PlayerEvent::Paused(true)).await;
+    tokio::time::sleep(ms(10)).await;
+    assert_eq!(f.library.save_count(), 1);
+    assert_eq!(
+        f.library
+            .resume_for(Path::new("/v/a.mkv"))
+            .unwrap()
+            .position,
+        secs(20)
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn end_of_file_at_99_percent_clears_resume() {
+    let point = ResumePoint::new(ResumeKey::new("/v/a.mkv"), secs(50), Some(secs(100)));
+    let f = fixture(
+        InMemoryLibrary::new()
+            .with_folder("/v", &["a.mkv"])
+            .with_resume(point),
+    );
+    let _streams = f.service.start().unwrap();
+    f.service.open("/v/a.mkv").unwrap();
+    tokio::time::sleep(ms(10)).await; // lectura del resume y escaneo terminados
+    f.engine.emit(loaded("/v/a.mkv", 100)).await;
+    f.engine.emit(PlayerEvent::Position(secs(99))).await;
+    f.engine
+        .emit(PlayerEvent::EndOfFile {
+            reason: EndReason::Eof,
+        })
+        .await;
+    tokio::time::sleep(ms(10)).await;
+    assert_eq!(f.library.clear_count(), 1);
+    assert_eq!(f.library.save_count(), 0);
+    assert!(matches!(
+        f.library.ops().last(),
+        Some(LibraryOp::ClearResume(_))
+    ));
+    assert!(f.library.resume_for(Path::new("/v/a.mkv")).is_none());
+}
+
+#[tokio::test(start_paused = true)]
+async fn shutdown_saves_before_debounce_expires() {
+    let f = fixture(InMemoryLibrary::new().with_folder("/v", &["a.mkv"]));
+    let _streams = f.service.start().unwrap();
+    f.service.open("/v/a.mkv").unwrap();
+    f.engine.emit(loaded("/v/a.mkv", 100)).await;
+    f.engine.emit(PlayerEvent::Position(secs(42))).await;
+    tokio::time::sleep(secs(1)).await; // el debounce (5 s) no ha vencido
+    assert_eq!(f.library.save_count(), 0);
+
+    f.service.shutdown().await;
+    assert_eq!(f.library.save_count(), 1);
+    assert_eq!(
+        f.library
+            .resume_for(Path::new("/v/a.mkv"))
+            .unwrap()
+            .position,
+        secs(42)
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn changing_file_flushes_previous_position() {
+    let f = fixture(InMemoryLibrary::new().with_folder("/v", &["a.mkv", "b.mkv"]));
+    let _streams = f.service.start().unwrap();
+    f.service.open("/v/a.mkv").unwrap();
+    f.engine.emit(loaded("/v/a.mkv", 100)).await;
+    f.engine.emit(PlayerEvent::Position(secs(33))).await;
+    tokio::time::sleep(ms(10)).await;
+    f.service.open("/v/b.mkv").unwrap();
+    f.engine.emit(loaded("/v/b.mkv", 100)).await;
+    tokio::time::sleep(ms(10)).await;
+    assert_eq!(
+        f.library
+            .resume_for(Path::new("/v/a.mkv"))
+            .unwrap()
+            .position,
+        secs(33)
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn resume_disabled_does_nothing() {
+    let mut config = Config::default();
+    config.resume.enabled = false;
+    let point = ResumePoint::new(ResumeKey::new("/v/a.mkv"), secs(30), None);
+    let f = fixture_with(
+        InMemoryLibrary::new()
+            .with_folder("/v", &["a.mkv"])
+            .with_resume(point),
+        config,
+    );
+    let _streams = f.service.start().unwrap();
+    f.service.open("/v/a.mkv").unwrap();
+    f.engine.emit(loaded("/v/a.mkv", 100)).await;
+    f.engine.emit(PlayerEvent::Position(secs(60))).await;
+    tokio::time::sleep(secs(10)).await;
+    f.service.shutdown().await;
+    assert!(!f.engine.commands().iter().any(is_seek));
+    assert!(f
+        .library
+        .ops()
+        .iter()
+        .all(|op| matches!(op, LibraryOp::Scan(_))));
 }
