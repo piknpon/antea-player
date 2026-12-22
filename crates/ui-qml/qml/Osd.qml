@@ -13,6 +13,8 @@ Item {
     property int itemCount: 0
     property bool playlistOpen: false
     property bool fullscreen: false
+    /// El último archivo no se pudo reproducir (aviso de error visible).
+    property bool failed: false
     /// Se pide abrir la playlist (lo atiende la ventana).
     signal playlistRequested()
     signal fullscreenRequested()
@@ -105,9 +107,10 @@ Item {
 
             // Estado en una palabra (§5): «en curso» en tertiary.
             Label {
+                readonly property bool failedHere: osd.failed && osd.player.status === 4
                 visible: osd.player.status === 1 || osd.player.status === 4
-                text: osd.player.status === 1 ? qsTr("CARGANDO") : qsTr("TERMINADO")
-                color: osd.player.status === 1 ? Theme.tertiary : Theme.fgMuted
+                text: osd.player.status === 1 ? qsTr("CARGANDO") : (failedHere ? qsTr("FALLO") : qsTr("TERMINADO"))
+                color: osd.player.status === 1 ? Theme.tertiary : (failedHere ? Theme.error : Theme.fgMuted)
                 font.pixelSize: Theme.fontSmall
                 font.letterSpacing: Theme.spacingLabel
             }

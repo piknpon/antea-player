@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 use antea_core::model::{PlayerEvent, TrackInfo};
 use antea_core::service::ServiceStreams;
 use cxx_qt::CxxQtThread;
+use cxx_qt_lib::QString;
 use tokio_util::sync::CancellationToken;
 
 use crate::app::context;
@@ -26,6 +27,12 @@ pub async fn run(
         None => (tokio::sync::watch::channel(None).1, false),
     };
     resumed.borrow_and_update();
+    // Archivos que no se pudieron reproducir (toast de error en la ventana).
+    let (mut failures, mut failures_open) = match context() {
+        Some(ctx) => (ctx.service.subscribe_failures(), true),
+        None => (tokio::sync::watch::channel(None).1, false),
+    };
+    failures.borrow_and_update();
     let mut sync = UiSync::default();
     let mut stats = UpdateStats::default();
     let push = |diff: UiDiff, stats: &mut UpdateStats| {
@@ -81,9 +88,40 @@ pub async fn run(
                     }
                 }
             }
+            changed = failures.changed(), if failures_open => {
+                if changed.is_err() {
+                    failures_open = false;
+                    true
+                } else {
+                    let failure = failures.borrow_and_update().clone();
+                    match failure {
+                        Some(failure) => {
+                            let file = failure
+                                .path
+                                .file_name()
+                                .map_or_else(
+                                    || failure.path.display().to_string(),
+                                    |name| name.to_string_lossy().into_owned(),
+                                );
+                            let message = failure.message;
+                            thread
+                                .queue(move |controller| {
+                                    controller.playback_failed(
+                                        QString::from(file.as_str()),
+                                        QString::from(message.as_str()),
+                                    );
+                                })
+                                .is_ok()
+                        }
+                        None => true,
+                    }
+                }
+            }
             event = streams.events.recv() => match event {
                 Some(PlayerEvent::Error(message)) => {
-                    tracing::warn!(%message, "error de reproducción");
+                    // Los fallos de carga llegan como `PlaybackFailure`; el resto
+                    // (órdenes sueltas, p. ej. un seek sin archivo) solo se traza.
+                    tracing::debug!(%message, "error del motor");
                     true
                 }
                 Some(_) => true,

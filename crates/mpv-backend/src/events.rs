@@ -355,6 +355,9 @@ fn forward_log(log: &sys::mpv_event_log_message) {
     let prefix = text(log.prefix);
     let message = text(log.text);
     match log.log_level {
+        sys::MPV_LOG_LEVEL_FATAL | sys::MPV_LOG_LEVEL_ERROR if is_benign_probe(&message) => {
+            tracing::debug!(target: "mpv", "[{prefix}] {message}")
+        }
         sys::MPV_LOG_LEVEL_FATAL | sys::MPV_LOG_LEVEL_ERROR => {
             tracing::error!(target: "mpv", "[{prefix}] {message}")
         }
@@ -362,6 +365,18 @@ fn forward_log(log: &sys::mpv_event_log_message) {
         sys::MPV_LOG_LEVEL_INFO => tracing::info!(target: "mpv", "[{prefix}] {message}"),
         _ => tracing::debug!(target: "mpv", "[{prefix}] {message}"),
     }
+}
+
+/// Mensajes de "error" de mpv/ffmpeg que solo indican que se sondeó un
+/// decodificador por hardware ausente (p. ej. CUDA en una GPU AMD con
+/// `hwdec=auto-safe`). No son fallos: se registran como `debug`.
+fn is_benign_probe(message: &str) -> bool {
+    const PROBES: &[&str] = &[
+        "Cannot load libcuda",
+        "Could not dynamically load CUDA",
+        "Cannot load libnvcuvid",
+    ];
+    PROBES.iter().any(|probe| message.contains(probe))
 }
 
 fn secs_to_duration(secs: f64) -> Option<Duration> {
@@ -478,6 +493,16 @@ mod tests {
         };
         assert!(msg.starts_with("Seek:"), "{msg}");
         assert_eq!(dispatcher.in_flight(), 0);
+    }
+
+    #[test]
+    fn hwdec_probes_are_not_errors() {
+        assert!(is_benign_probe("CUDA: Cannot load libcuda.so.1"));
+        assert!(is_benign_probe("CUDA: Could not dynamically load CUDA"));
+        assert!(!is_benign_probe("Failed to recognize file format."));
+        assert!(!is_benign_probe(
+            "Error opening/initializing the selected video_out"
+        ));
     }
 
     #[test]

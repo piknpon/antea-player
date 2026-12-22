@@ -68,7 +68,7 @@ Window {
 
     Shortcut {
         sequence: "Esc"
-        enabled: root.fullscreen && !root.overlayOpen
+        enabled: root.fullscreen && !root.overlayOpen && !errorNotice.visible
         onActivated: root.visibility = Window.Windowed
     }
 
@@ -146,6 +146,7 @@ Window {
         itemCount: playlistDrawer.count
         playlistOpen: playlistDrawer.opened
         fullscreen: root.fullscreen
+        failed: errorNotice.visible
         onPlaylistRequested: playlistDrawer.opened ? playlistDrawer.close() : playlistDrawer.open()
         onFullscreenRequested: root.toggleFullscreen()
     }
@@ -177,104 +178,179 @@ Window {
         }
     }
 
-    // Aviso de reanudación (anatomía de toast, §9): franja izquierda primary;
-    // el cursor encima lo retiene.
-    Rectangle {
-        id: resumeNotice
-        property real position: 0
-
-        function show(seconds) {
-            position = seconds;
-            visible = true;
-            resumeTimer.restart();
-        }
-
-        function startOver() {
-            player.seek(0);
-            visible = false;
-        }
-
-        visible: false
+    // Avisos (anatomía de toast, §9) apilados arriba a la izquierda: franja
+    // izquierda primary (normal) o error; el cursor encima los retiene.
+    Column {
         anchors.top: parent.top
         anchors.left: parent.left
         anchors.margins: Theme.gap
-        width: noticeRow.implicitWidth + 3 + 2 * 14
-        height: 40
-        color: Theme.bg
-        border.width: 1
-        border.color: Theme.outline
+        spacing: Theme.gap
 
         Rectangle {
-            width: 3
-            anchors.left: parent.left
-            anchors.top: parent.top
-            anchors.bottom: parent.bottom
-            color: Theme.primary
-        }
+            id: resumeNotice
+            property real position: 0
 
-        RowLayout {
-            id: noticeRow
-            anchors.verticalCenter: parent.verticalCenter
-            anchors.left: parent.left
-            anchors.leftMargin: 17
-            spacing: 10
+            function show(seconds) {
+                position = seconds;
+                visible = true;
+                resumeTimer.restart();
+            }
 
-            Label {
-                text: qsTr("REANUDADO")
-                color: Theme.fgMuted
-                font.pixelSize: Theme.fontSmall
-                font.letterSpacing: Theme.spacingLabel
+            function startOver() {
+                player.seek(0);
+                visible = false;
             }
-            Label {
-                text: osd.formatTime(resumeNotice.position)
-                font.pixelSize: Theme.fontValue
-                font.bold: true
-            }
+
+            visible: false
+            width: noticeRow.implicitWidth + 3 + 2 * 14
+            height: 40
+            color: Theme.bg
+            border.width: 1
+            border.color: Theme.outline
+
             Rectangle {
-                Layout.preferredWidth: 1
-                Layout.preferredHeight: 16
-                color: Theme.outline
+                width: 3
+                anchors.left: parent.left
+                anchors.top: parent.top
+                anchors.bottom: parent.bottom
+                color: Theme.primary
             }
-            Rectangle {
-                Layout.preferredWidth: startOverRow.implicitWidth + 12
-                Layout.preferredHeight: 26
-                color: startOverMouse.containsMouse ? Theme.surface : "transparent"
 
-                RowLayout {
-                    id: startOverRow
-                    anchors.centerIn: parent
-                    spacing: 6
+            RowLayout {
+                id: noticeRow
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.left: parent.left
+                anchors.leftMargin: 17
+                spacing: 10
 
-                    Icon {
-                        name: "rotate-ccw"
-                        size: 14
-                        color: Theme.primary
+                Label {
+                    text: qsTr("REANUDADO")
+                    color: Theme.fgMuted
+                    font.pixelSize: Theme.fontSmall
+                    font.letterSpacing: Theme.spacingLabel
+                }
+                Label {
+                    text: osd.formatTime(resumeNotice.position)
+                    font.pixelSize: Theme.fontValue
+                    font.bold: true
+                }
+                Rectangle {
+                    Layout.preferredWidth: 1
+                    Layout.preferredHeight: 16
+                    color: Theme.outline
+                }
+                Rectangle {
+                    Layout.preferredWidth: startOverRow.implicitWidth + 12
+                    Layout.preferredHeight: 26
+                    color: startOverMouse.containsMouse ? Theme.surface : "transparent"
+
+                    RowLayout {
+                        id: startOverRow
+                        anchors.centerIn: parent
+                        spacing: 6
+
+                        Icon {
+                            name: "rotate-ccw"
+                            size: 14
+                            color: Theme.primary
+                        }
+                        Label {
+                            text: qsTr("R desde el inicio")
+                            color: Theme.primary
+                        }
                     }
-                    Label {
-                        text: qsTr("R desde el inicio")
-                        color: Theme.primary
+
+                    MouseArea {
+                        id: startOverMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: resumeNotice.startOver()
                     }
                 }
+            }
 
-                MouseArea {
-                    id: startOverMouse
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: resumeNotice.startOver()
-                }
+            HoverHandler {
+                onHoveredChanged: hovered ? resumeTimer.stop() : resumeTimer.restart()
+            }
+
+            Timer {
+                id: resumeTimer
+                interval: 6000
+                onTriggered: resumeNotice.visible = false
             }
         }
 
-        HoverHandler {
-            onHoveredChanged: hovered ? resumeTimer.stop() : resumeTimer.restart()
-        }
+        // No se pudo reproducir un archivo: franja `error`; un clic lo descarta.
+        Rectangle {
+            id: errorNotice
+            property string file
+            property string detail
 
-        Timer {
-            id: resumeTimer
-            interval: 6000
-            onTriggered: resumeNotice.visible = false
+            function show(fileName, message) {
+                file = fileName;
+                detail = message;
+                visible = true;
+            }
+
+            visible: false
+            width: Math.min(errorRow.implicitWidth + 3 + 2 * 14, root.width - 2 * Theme.gap)
+            height: 40
+            color: Theme.bg
+            border.width: 1
+            border.color: Theme.error
+
+            Rectangle {
+                width: 3
+                anchors.left: parent.left
+                anchors.top: parent.top
+                anchors.bottom: parent.bottom
+                color: Theme.error
+            }
+
+            RowLayout {
+                id: errorRow
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.leftMargin: 17
+                anchors.rightMargin: 14
+                spacing: 10
+
+                Label {
+                    text: qsTr("NO SE PUDO REPRODUCIR")
+                    color: Theme.error
+                    font.pixelSize: Theme.fontSmall
+                    font.letterSpacing: Theme.spacingLabel
+                }
+                Label {
+                    Layout.maximumWidth: 420
+                    text: errorNotice.file
+                    elide: Text.ElideMiddle
+                    font.pixelSize: Theme.fontRow
+                    font.bold: true
+                }
+                Label {
+                    Layout.maximumWidth: 360
+                    visible: errorNotice.detail.length > 0
+                    text: errorNotice.detail
+                    elide: Text.ElideRight
+                    color: Theme.fgMuted
+                }
+            }
+
+            MouseArea {
+                anchors.fill: parent
+                cursorShape: Qt.PointingHandCursor
+                onClicked: errorNotice.visible = false
+            }
         }
+    }
+
+    Shortcut {
+        sequence: "Esc"
+        enabled: errorNotice.visible && !root.overlayOpen
+        onActivated: errorNotice.visible = false
     }
 
     Shortcut {
@@ -301,6 +377,9 @@ Window {
         target: player
         function onResumed(position) {
             resumeNotice.show(position);
+        }
+        function onPlaybackFailed(file, message) {
+            errorNotice.show(file, message);
         }
         function onShutdownFinished() {
             root.shutdownDone = true;

@@ -60,6 +60,15 @@ pub struct ResumeApplied {
     pub position: Duration,
 }
 
+/// No se pudo reproducir un archivo (para avisar en la UI).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PlaybackFailure {
+    /// Archivo que falló.
+    pub path: PathBuf,
+    /// Motivo que da el motor (p. ej. `unrecognized file format`); vacío si no lo dio.
+    pub message: String,
+}
+
 /// Flujos que produce [`PlayerService::start`].
 pub struct ServiceStreams {
     /// Estado de reproducción (posición coalescida a ~100 ms).
@@ -86,6 +95,7 @@ struct Inner {
     session: Mutex<Session>,
     playlist_tx: watch::Sender<PlaylistSnapshot>,
     resumed_tx: watch::Sender<Option<ResumeApplied>>,
+    failure_tx: watch::Sender<Option<PlaybackFailure>>,
     saver: Mutex<Option<SaverHandle>>,
 }
 
@@ -100,6 +110,9 @@ struct Session {
     pending_resume: Option<PendingResume>,
     /// Ver [`PlaylistSnapshot::finished`].
     finished: bool,
+    /// Último `PlayerEvent::Error` del archivo en curso (llega justo antes de
+    /// `EndOfFile { reason: Error }`).
+    last_error: Option<String>,
 }
 
 impl Session {
@@ -135,6 +148,7 @@ impl PlayerService {
                 session: Mutex::new(Session::default()),
                 playlist_tx: watch::Sender::new(PlaylistSnapshot::default()),
                 resumed_tx: watch::Sender::new(None),
+                failure_tx: watch::Sender::new(None),
                 saver: Mutex::new(None),
             }),
         }
@@ -262,6 +276,12 @@ impl PlayerService {
         self.inner.resumed_tx.subscribe()
     }
 
+    /// Avisos de archivos que no se pudieron reproducir (el último; `None`
+    /// hasta el primero). Cada fallo notifica aunque se repita el mismo.
+    pub fn subscribe_failures(&self) -> watch::Receiver<Option<PlaybackFailure>> {
+        self.inner.failure_tx.subscribe()
+    }
+
     /// Suscripción al resumen de la playlist.
     pub fn subscribe_playlist(&self) -> watch::Receiver<PlaylistSnapshot> {
         self.inner.playlist_tx.subscribe()
@@ -278,8 +298,14 @@ impl PlayerService {
     pub fn handle_event(&self, event: &PlayerEvent) {
         match event {
             PlayerEvent::FileLoaded { path, duration } => self.inner.file_loaded(path, *duration),
+            PlayerEvent::Error(message) => {
+                lock(&self.inner.session).last_error = Some(message.clone());
+            }
             PlayerEvent::EndOfFile { reason } => {
                 self.inner.file_ended();
+                if *reason == EndReason::Error {
+                    self.inner.report_failure();
+                }
                 let advanced = match reason {
                     EndReason::Eof => Some(self.on_end_of_file()),
                     // Archivo ilegible: se salta (sin repetirlo aunque sea
@@ -379,6 +405,7 @@ impl Inner {
 
     fn file_loaded(&self, path: &Path, duration: Option<Duration>) {
         let mut session = lock(&self.session);
+        session.last_error = None;
         if let Some(pending) = session
             .pending_resume
             .as_mut()
@@ -410,6 +437,19 @@ impl Inner {
         {
             session.pending_resume = None;
         }
+    }
+
+    /// Publica el fallo del ítem actual con el último error del motor.
+    fn report_failure(&self) {
+        let mut session = lock(&self.session);
+        let message = session.last_error.take().unwrap_or_default();
+        let Some(path) = session.playlist.current().map(|item| item.path.clone()) else {
+            return;
+        };
+        drop(session);
+        tracing::warn!(path = %path.display(), %message, "no se pudo reproducir el archivo");
+        self.failure_tx
+            .send_replace(Some(PlaybackFailure { path, message }));
     }
 
     fn try_apply_resume(&self, session: &mut Session) {

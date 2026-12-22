@@ -460,3 +460,41 @@ async fn unreadable_files_are_skipped_or_finish() {
     assert!(playlist_single.borrow().finished);
     assert!(!playlist.borrow().finished);
 }
+
+#[tokio::test(start_paused = true)]
+async fn unreadable_files_are_reported_once_each() {
+    let f = fixture(InMemoryLibrary::new().with_folder("/v", &["1.mkv", "2.mkv"]));
+    let _streams = f.service.start().unwrap();
+    let mut failures = f.service.subscribe_failures();
+    assert!(failures.borrow_and_update().is_none());
+    f.service.open("/v/1.mkv").unwrap();
+    tokio::time::sleep(ms(10)).await;
+
+    // mpv emite el motivo y después el fin de archivo con error.
+    f.engine
+        .emit(PlayerEvent::Error("unrecognized file format".into()))
+        .await;
+    f.engine
+        .emit(PlayerEvent::EndOfFile {
+            reason: EndReason::Error,
+        })
+        .await;
+    tokio::time::timeout(ms(500), failures.changed())
+        .await
+        .expect("aviso de fallo")
+        .unwrap();
+    assert_eq!(
+        failures.borrow_and_update().clone(),
+        Some(PlaybackFailure {
+            path: "/v/1.mkv".into(),
+            message: "unrecognized file format".into(),
+        })
+    );
+
+    // Un error de una orden suelta (sin fin de archivo) no es un fallo de reproducción.
+    f.engine
+        .emit(PlayerEvent::Error("seek: property unavailable".into()))
+        .await;
+    tokio::time::sleep(ms(10)).await;
+    assert!(!failures.has_changed().unwrap());
+}

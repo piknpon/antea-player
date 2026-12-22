@@ -57,6 +57,10 @@ pub mod qobject {
         /// Se aplicó un punto de reproducción guardado (segundos).
         #[qsignal]
         fn resumed(self: Pin<&mut PlayerController>, position: f64);
+        /// No se pudo reproducir `file` (nombre del archivo); `message` es el
+        /// motivo del motor (puede estar vacío).
+        #[qsignal]
+        fn playback_failed(self: Pin<&mut PlayerController>, file: QString, message: QString);
         /// El guardado final terminó: la ventana ya puede cerrarse.
         #[qsignal]
         fn shutdown_finished(self: Pin<&mut PlayerController>);
