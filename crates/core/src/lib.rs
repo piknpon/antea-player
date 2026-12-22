@@ -8,6 +8,7 @@ pub mod error;
 pub mod model;
 pub mod natural;
 pub mod playlist;
+pub mod ports;
 pub mod resume;
 
 pub use error::{Error, Result};
