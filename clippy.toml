@@ -1,0 +1,6 @@
+# Guardas de arquitectura aplicadas por clippy (ver docs/base/antea-player.md §3).
+# Canales siempre acotados: nunca `unbounded_channel`.
+disallowed-methods = [
+    { path = "tokio::sync::mpsc::unbounded_channel", reason = "§3: usa canales acotados (`mpsc::channel(N)` o `watch`)", allow-invalid = true },
+    { path = "std::sync::mpsc::channel", reason = "§3: usa `std::sync::mpsc::sync_channel(N)` (acotado)", allow-invalid = true },
+]
