@@ -10,6 +10,7 @@ use tokio::sync::mpsc;
 use crate::commands::{translate, Dispatcher};
 use crate::events::EventThread;
 use crate::handle::MpvHandle;
+use crate::render::{GetProcAddress, RenderHandle};
 use crate::settings::{EngineMode, MpvSettings};
 
 /// Motor de reproducción basado en libmpv.
@@ -65,6 +66,26 @@ impl MpvEngine {
     /// inspección (CLI); nunca debe llamarse desde el hilo de UI.
     pub fn property(&self, name: &str) -> Option<String> {
         self.handle.get_property_string(name)
+    }
+
+    /// Crea el contexto de render OpenGL para dibujar los frames directamente
+    /// en un FBO de la UI (zero-copy). Solo en [`EngineMode::Gui`]; debe
+    /// llamarse en el hilo de render con el contexto GL actual (ver
+    /// [`RenderHandle`]).
+    pub fn create_render_handle(
+        &self,
+        get_proc_address: GetProcAddress,
+    ) -> antea_core::Result<RenderHandle> {
+        if self.mode() != EngineMode::Gui {
+            return Err(antea_core::Error::InvalidInput(format!(
+                "el render embebido requiere EngineMode::Gui (modo actual: {:?})",
+                self.mode()
+            )));
+        }
+        Ok(RenderHandle::new(
+            Arc::clone(&self.handle),
+            get_proc_address,
+        )?)
     }
 
     /// Detiene el hilo de eventos de forma explícita (también ocurre al soltar).

@@ -12,9 +12,18 @@ antea-core.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
 tokio = { workspace = true, features = ["sync"] }
+# Solo para el ejemplo con ventana OpenGL (`--features example-gl`).
+sdl2 = { version = "0.39", optional = true, features = ["use-pkgconfig"] }
+
+[features]
+example-gl = ["dep:sdl2"]
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["sync", "rt-multi-thread", "macros", "time"] }
+
+[[example]]
+name = "gl_window"
+required-features = ["example-gl"]
 
 [build-dependencies]
 bindgen.workspace = true

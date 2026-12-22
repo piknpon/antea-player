@@ -19,6 +19,7 @@ pkgs.mkShell {
     qt6.qtbase
     qt6.qtdeclarative
     libGL
+    SDL2 # ejemplo gl_window de antea-mpv-backend (feature example-gl)
   ];
 
   shellHook = ''
