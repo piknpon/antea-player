@@ -41,15 +41,24 @@ impl TomlConfigStore {
     /// cambió (`Ok(true)`). Si es inválida devuelve el error y **conserva** la
     /// anterior.
     pub fn reload(&self) -> Result<bool> {
-        let config = read_config(&self.path)?;
-        Ok(self.tx.send_if_modified(|current| {
+        Ok(self.publish(self.read()?))
+    }
+
+    /// Lee y valida el archivo sin publicar nada.
+    pub fn read(&self) -> Result<Config> {
+        read_config(&self.path)
+    }
+
+    /// Publica `config` si difiere de la vigente; devuelve si cambió.
+    pub fn publish(&self, config: Config) -> bool {
+        self.tx.send_if_modified(|current| {
             if *current == config {
                 false
             } else {
                 *current = config;
                 true
             }
-        }))
+        })
     }
 }
 

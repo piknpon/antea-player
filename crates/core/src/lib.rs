@@ -12,6 +12,7 @@ pub mod model;
 pub mod natural;
 pub mod playlist;
 pub mod ports;
+pub mod reload;
 pub mod resume;
 pub mod service;
 #[cfg(any(test, feature = "test-util"))]
