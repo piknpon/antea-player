@@ -50,6 +50,16 @@ pub mod qobject {
         /// `kind`: 0 video, 1 audio, 2 subtítulos; `id < 0` desactiva.
         #[qinvokable]
         fn select_track(self: &PlayerController, kind: i32, id: i32);
+        /// Guarda el resume (≤ 500 ms, en tokio) y emite `shutdownFinished`.
+        #[qinvokable]
+        fn request_shutdown(self: &PlayerController);
+
+        /// Se aplicó un punto de reproducción guardado (segundos).
+        #[qsignal]
+        fn resumed(self: Pin<&mut PlayerController>, position: f64);
+        /// El guardado final terminó: la ventana ya puede cerrarse.
+        #[qsignal]
+        fn shutdown_finished(self: Pin<&mut PlayerController>);
     }
 
     impl cxx_qt::Threading for PlayerController {}
@@ -64,6 +74,9 @@ use cxx_qt::{CxxQtType, Initialize, Threading};
 use cxx_qt_lib::{QString, QUrl};
 
 use crate::app::context;
+
+/// Tope del guardado final al cerrar la ventana.
+const SHUTDOWN_TIMEOUT: std::time::Duration = std::time::Duration::from_millis(500);
 use crate::events;
 use crate::intent::{self, UiIntent};
 use crate::ui_state::UiDiff;
@@ -182,6 +195,28 @@ impl qobject::PlayerController {
 
     pub fn load_subtitle(&self, url: &QString) {
         self.send(UiIntent::LoadExternalSub(local_path(url)));
+    }
+
+    pub fn request_shutdown(&self) {
+        let thread = self.qt_thread();
+        let finish = move || {
+            let _ = thread.queue(|controller| controller.shutdown_finished());
+        };
+        let Some(ctx) = context() else {
+            finish();
+            return;
+        };
+        let service = ctx.service.clone();
+        ctx.runtime.spawn(async move {
+            // Cierre asíncrono: el hilo de Qt sigue respondiendo mientras tanto.
+            if tokio::time::timeout(SHUTDOWN_TIMEOUT, service.shutdown())
+                .await
+                .is_err()
+            {
+                tracing::warn!("el guardado final del resume superó {SHUTDOWN_TIMEOUT:?}");
+            }
+            finish();
+        });
     }
 
     pub fn cycle_track(&self, kind: i32) {

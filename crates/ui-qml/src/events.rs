@@ -20,6 +20,12 @@ pub async fn run(
     thread: CxxQtThread<PlayerController>,
     cancel: CancellationToken,
 ) {
+    // Avisos de resume aplicado (para el aviso "Reanudado en …" del OSD).
+    let (mut resumed, mut resumed_open) = match context() {
+        Some(ctx) => (ctx.service.subscribe_resumed(), true),
+        None => (tokio::sync::watch::channel(None).1, false),
+    };
+    resumed.borrow_and_update();
     let mut sync = UiSync::default();
     let mut stats = UpdateStats::default();
     let push = |diff: UiDiff, stats: &mut UpdateStats| {
@@ -57,6 +63,23 @@ pub async fn run(
                 publish_tracks(&state.tracks);
                 let next = UiState::from_playback(&state);
                 push(sync.diff(&next, Instant::now()), &mut stats)
+            }
+            changed = resumed.changed(), if resumed_open => {
+                if changed.is_err() {
+                    resumed_open = false;
+                    true
+                } else {
+                    let notice = resumed.borrow_and_update().clone();
+                    match notice {
+                        Some(notice) => {
+                            let position = notice.position.as_secs_f64();
+                            thread
+                                .queue(move |controller| controller.resumed(position))
+                                .is_ok()
+                        }
+                        None => true,
+                    }
+                }
             }
             event = streams.events.recv() => match event {
                 Some(PlayerEvent::Error(message)) => {

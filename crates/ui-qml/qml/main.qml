@@ -118,4 +118,86 @@ Window {
     PlaylistDrawer {
         id: playlistDrawer
     }
+
+    // Aviso discreto al reanudar, con opción de empezar desde el principio.
+    Rectangle {
+        id: resumeNotice
+        property real position: 0
+
+        function show(seconds) {
+            position = seconds;
+            visible = true;
+            resumeTimer.restart();
+        }
+
+        visible: false
+        anchors.top: parent.top
+        anchors.left: parent.left
+        anchors.margins: 16
+        radius: 6
+        color: "#cc202020"
+        width: noticeRow.implicitWidth + 24
+        height: noticeRow.implicitHeight + 16
+
+        Row {
+            id: noticeRow
+            anchors.centerIn: parent
+            spacing: 12
+
+            Text {
+                anchors.verticalCenter: parent.verticalCenter
+                color: "white"
+                text: qsTr("Reanudado en %1").arg(osd.formatTime(resumeNotice.position))
+            }
+
+            Text {
+                anchors.verticalCenter: parent.verticalCenter
+                color: "#8ab4f8"
+                text: qsTr("Empezar desde el inicio")
+                font.underline: startOver.containsMouse
+
+                MouseArea {
+                    id: startOver
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: {
+                        player.seek(0);
+                        resumeNotice.visible = false;
+                    }
+                }
+            }
+        }
+
+        Timer {
+            id: resumeTimer
+            interval: 6000
+            onTriggered: resumeNotice.visible = false
+        }
+    }
+
+    // Cierre asíncrono: se guarda el resume (≤ 500 ms) sin congelar la ventana.
+    property bool shutdownStarted: false
+    property bool shutdownDone: false
+
+    onClosing: close => {
+        if (shutdownDone)
+            return;
+        close.accepted = false;
+        if (!shutdownStarted) {
+            shutdownStarted = true;
+            player.requestShutdown();
+        }
+    }
+
+    Connections {
+        target: player
+        function onResumed(position) {
+            resumeNotice.show(position);
+        }
+        function onShutdownFinished() {
+            root.shutdownDone = true;
+            root.close();
+        }
+    }
 }

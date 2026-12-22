@@ -51,6 +51,15 @@ pub struct PlaylistSnapshot {
     pub finished: bool,
 }
 
+/// Se aplicó un punto de reproducción guardado (para avisar en la UI).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ResumeApplied {
+    /// Archivo reanudado.
+    pub path: PathBuf,
+    /// Posición a la que se saltó.
+    pub position: Duration,
+}
+
 /// Flujos que produce [`PlayerService::start`].
 pub struct ServiceStreams {
     /// Estado de reproducción (posición coalescida a ~100 ms).
@@ -76,6 +85,7 @@ struct Inner {
     cancel: CancellationToken,
     session: Mutex<Session>,
     playlist_tx: watch::Sender<PlaylistSnapshot>,
+    resumed_tx: watch::Sender<Option<ResumeApplied>>,
     saver: Mutex<Option<SaverHandle>>,
 }
 
@@ -124,6 +134,7 @@ impl PlayerService {
                 cancel: CancellationToken::new(),
                 session: Mutex::new(Session::default()),
                 playlist_tx: watch::Sender::new(PlaylistSnapshot::default()),
+                resumed_tx: watch::Sender::new(None),
                 saver: Mutex::new(None),
             }),
         }
@@ -244,6 +255,11 @@ impl PlayerService {
     /// Envía un comando directo al motor (play/pause, volumen, pistas…).
     pub fn send(&self, cmd: PlayerCommand) -> Result<()> {
         self.inner.ports.engine.send(cmd)
+    }
+
+    /// Avisos de *resume* aplicado (el último; `None` hasta el primero).
+    pub fn subscribe_resumed(&self) -> watch::Receiver<Option<ResumeApplied>> {
+        self.inner.resumed_tx.subscribe()
     }
 
     /// Suscripción al resumen de la playlist.
@@ -406,6 +422,7 @@ impl Inner {
         }
         let Some(PendingResume {
             policy,
+            path,
             lookup: Some(point),
             loaded: Some(duration),
             ..
@@ -416,8 +433,12 @@ impl Inner {
         if let Some(position) = point.and_then(|p| policy.should_apply(&p, duration)) {
             tracing::info!(position = ?position, "reanudando en el punto guardado");
             let seek = PlayerCommand::Seek(SeekTarget::Absolute(position));
-            if let Err(err) = self.ports.engine.send(seek) {
-                tracing::warn!(%err, "no se pudo aplicar el punto de reproducción");
+            match self.ports.engine.send(seek) {
+                Ok(()) => {
+                    self.resumed_tx
+                        .send_replace(Some(ResumeApplied { path, position }));
+                }
+                Err(err) => tracing::warn!(%err, "no se pudo aplicar el punto de reproducción"),
             }
         }
     }

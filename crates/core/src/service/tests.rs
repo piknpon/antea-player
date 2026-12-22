@@ -149,6 +149,8 @@ async fn resume_seek_only_after_file_loaded() {
     tokio::time::sleep(ms(10)).await;
     assert!(!f.engine.commands().iter().any(is_seek));
 
+    let resumed = f.service.subscribe_resumed();
+    assert_eq!(*resumed.borrow(), None);
     f.engine.emit(loaded("/v/a.mkv", 100)).await;
     let commands = f.engine.wait_until(|c| c.iter().any(is_seek)).await;
     assert_eq!(
@@ -157,6 +159,14 @@ async fn resume_seek_only_after_file_loaded() {
             load("/v/a.mkv"),
             PlayerCommand::Seek(SeekTarget::Absolute(secs(30)))
         ]
+    );
+    assert_eq!(
+        *resumed.borrow(),
+        Some(ResumeApplied {
+            path: "/v/a.mkv".into(),
+            position: secs(30)
+        }),
+        "la UI recibe el aviso de reanudación"
     );
 }
 
