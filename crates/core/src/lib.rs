@@ -11,5 +11,10 @@ pub mod natural;
 pub mod playlist;
 pub mod ports;
 pub mod resume;
+#[cfg(any(test, feature = "test-util"))]
+pub mod testutil;
+
+#[cfg(any(test, feature = "test-util"))]
+mod sync;
 
 pub use error::{Error, Result};
