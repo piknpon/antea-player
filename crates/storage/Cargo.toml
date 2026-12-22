@@ -11,6 +11,11 @@ publish.workspace = true
 antea-core.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
+tokio = { workspace = true, features = ["fs", "sync", "rt", "time", "macros"] }
+
+[dev-dependencies]
+tempfile = "3"
+tokio = { workspace = true, features = ["fs", "sync", "rt", "rt-multi-thread", "time", "macros", "test-util"] }
 
 [lints]
 workspace = true
