@@ -4,10 +4,11 @@
 //! Qt); una tarea de tokio las ejecuta sobre `PlayerService`.
 
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use antea_core::model::{PlayerCommand, SeekTarget, TrackKind};
 use antea_core::service::PlayerService;
-use antea_storage::canonical_media_path;
+use antea_storage::{canonical_media_path, FsWatcher};
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
@@ -33,8 +34,6 @@ pub enum UiIntent {
         kind: TrackKind,
         id: Option<i64>,
     },
-    // TEMPORAL: lo usa el selector de pistas (T05-07).
-    #[allow(dead_code)]
     LoadExternalSub(PathBuf),
 }
 
@@ -57,6 +56,7 @@ pub fn try_send(tx: &mpsc::Sender<UiIntent>, intent: UiIntent) -> bool {
 pub async fn run(
     service: PlayerService,
     mut rx: mpsc::Receiver<UiIntent>,
+    watcher: Option<Arc<FsWatcher>>,
     cancel: CancellationToken,
 ) {
     loop {
@@ -69,13 +69,17 @@ pub async fn run(
             },
         };
         tracing::debug!(?intent, "orden de la UI");
-        if let Err(err) = execute(&service, intent).await {
+        if let Err(err) = execute(&service, watcher.as_deref(), intent).await {
             tracing::warn!(%err, "no se pudo ejecutar la orden");
         }
     }
 }
 
-async fn execute(service: &PlayerService, intent: UiIntent) -> antea_core::Result<()> {
+async fn execute(
+    service: &PlayerService,
+    watcher: Option<&FsWatcher>,
+    intent: UiIntent,
+) -> antea_core::Result<()> {
     let command = match intent {
         UiIntent::Open(path) => return service.open(canonical_media_path(&path).await),
         UiIntent::Next => return service.next().map(drop),
@@ -88,7 +92,16 @@ async fn execute(service: &PlayerService, intent: UiIntent) -> antea_core::Resul
         UiIntent::SeekRelative(delta) => PlayerCommand::Seek(SeekTarget::Relative(delta)),
         UiIntent::SetVolume(v) => PlayerCommand::set_volume(v),
         UiIntent::SelectTrack { kind, id } => PlayerCommand::SelectTrack { kind, id },
-        UiIntent::LoadExternalSub(path) => PlayerCommand::LoadExternalSub(path),
+        UiIntent::LoadExternalSub(path) => {
+            let path = canonical_media_path(&path).await;
+            // Recarga en caliente si el archivo se edita mientras se reproduce.
+            if let Some(watcher) = watcher {
+                if let Err(err) = watcher.watch_subtitle(&path) {
+                    tracing::warn!(%err, "no se vigilará el subtítulo");
+                }
+            }
+            PlayerCommand::LoadExternalSub(path)
+        }
     };
     service.send(command)
 }

@@ -8,4 +8,5 @@
 
 pub mod controller;
 pub mod graphics;
+pub mod tracks;
 pub mod video;

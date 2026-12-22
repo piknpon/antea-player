@@ -4,6 +4,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use antea_core::config::Config;
+use antea_core::model::TrackInfo;
 use antea_core::ports::{ConfigStore, MediaLibraryStore, PlaybackEngine};
 use antea_core::reload::spawn_hot_reload;
 use antea_core::service::{PlayerService, Ports, ServiceStreams};
@@ -78,6 +79,8 @@ pub struct GuiContext {
     pub config: Arc<TomlConfigStore>,
     pub runtime: Handle,
     pub cancel: CancellationToken,
+    /// Pistas actuales (las publica el puente de eventos; las leen los `TrackListModel`).
+    pub tracks: watch::Sender<Vec<TrackInfo>>,
     streams: Mutex<Option<ServiceStreams>>,
 }
 
@@ -102,7 +105,7 @@ pub fn context() -> Option<&'static GuiContext> {
 pub struct GuiApp {
     /// Mantiene vivo el motor hasta el final de `main`.
     _engine: Arc<MpvEngine>,
-    _watcher: Option<FsWatcher>,
+    _watcher: Option<Arc<FsWatcher>>,
 }
 
 impl GuiApp {
@@ -143,7 +146,7 @@ impl GuiApp {
             Ok((watcher, subtitles)) => {
                 let engine: Arc<dyn PlaybackEngine> = engine.clone();
                 spawn_hot_reload(engine, store.watch(), subtitles, cancel.child_token());
-                Some(watcher)
+                Some(Arc::new(watcher))
             }
             Err(err) => {
                 tracing::warn!(%err, "sin recarga en caliente de la configuración");
@@ -152,7 +155,12 @@ impl GuiApp {
         };
 
         let (intents, rx) = mpsc::channel(INTENT_CAPACITY);
-        runtime.spawn(intent::run(service.clone(), rx, cancel.child_token()));
+        runtime.spawn(intent::run(
+            service.clone(),
+            rx,
+            watcher.clone(),
+            cancel.child_token(),
+        ));
 
         // vo=libmpv necesita el contexto de render antes del primer `Load`.
         if let Some(file) = args.file.clone() {
@@ -172,6 +180,7 @@ impl GuiApp {
             runtime,
             cancel,
             streams: Mutex::new(Some(streams)),
+            tracks: watch::Sender::new(Vec::new()),
         };
         if CONTEXT.set(context).is_err() {
             return Err("la GUI ya estaba inicializada".into());

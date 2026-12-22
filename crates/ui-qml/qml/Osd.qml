@@ -10,7 +10,7 @@ Item {
     required property var player
     /// Visible mientras el ratón se mueve o un control está en uso.
     property bool shown: true
-    readonly property bool busy: seekBar.pressed || volumeBar.pressed
+    readonly property bool busy: seekBar.pressed || volumeBar.pressed || trackMenu.visible
 
     function formatTime(seconds) {
         if (!isFinite(seconds) || seconds < 0)
@@ -27,6 +27,12 @@ Item {
     function poke() {
         shown = true;
         hideTimer.restart();
+    }
+
+    TrackMenu {
+        id: trackMenu
+        player: osd.player
+        onClosed: osd.poke()
     }
 
     Timer {
@@ -101,6 +107,12 @@ Item {
                         lastSent = -1;
                     }
                 }
+            }
+
+            ToolButton {
+                id: tracksButton
+                text: qsTr("Pistas")
+                onClicked: { trackMenu.popup(tracksButton, 0, -trackMenu.implicitHeight); osd.poke(); }
             }
 
             Label {

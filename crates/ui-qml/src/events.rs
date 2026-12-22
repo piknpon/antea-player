@@ -6,11 +6,12 @@
 
 use std::time::{Duration, Instant};
 
-use antea_core::model::PlayerEvent;
+use antea_core::model::{PlayerEvent, TrackInfo};
 use antea_core::service::ServiceStreams;
 use cxx_qt::CxxQtThread;
 use tokio_util::sync::CancellationToken;
 
+use crate::app::context;
 use crate::bridge::controller::qobject::PlayerController;
 use crate::ui_state::{UiDiff, UiState, UiSync};
 
@@ -52,7 +53,9 @@ pub async fn run(
                 if changed.is_err() {
                     break;
                 }
-                let next = UiState::from_playback(&streams.state.borrow_and_update());
+                let state = streams.state.borrow_and_update().clone();
+                publish_tracks(&state.tracks);
+                let next = UiState::from_playback(&state);
                 push(sync.diff(&next, Instant::now()), &mut stats)
             }
             event = streams.events.recv() => match event {
@@ -111,5 +114,19 @@ impl UpdateStats {
             );
             *self = Self::default();
         }
+    }
+}
+
+/// Publica la lista de pistas para los `TrackListModel` (solo si cambió).
+fn publish_tracks(tracks: &[TrackInfo]) {
+    if let Some(ctx) = context() {
+        ctx.tracks.send_if_modified(|current| {
+            if current.as_slice() == tracks {
+                false
+            } else {
+                *current = tracks.to_vec();
+                true
+            }
+        });
     }
 }

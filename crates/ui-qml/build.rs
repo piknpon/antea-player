@@ -4,9 +4,11 @@
 use cxx_qt_build::{CxxQtBuilder, QmlModule};
 
 fn main() {
-    CxxQtBuilder::new_qml_module(
-        QmlModule::new("org.antea.player").qml_files(["qml/main.qml", "qml/Osd.qml"]),
-    )
+    CxxQtBuilder::new_qml_module(QmlModule::new("org.antea.player").qml_files([
+        "qml/main.qml",
+        "qml/Osd.qml",
+        "qml/TrackMenu.qml",
+    ]))
     .qt_module("Gui")
     .qt_module("Quick")
     .qt_module("OpenGL")
@@ -14,6 +16,7 @@ fn main() {
     .files([
         "src/bridge/controller.rs",
         "src/bridge/graphics.rs",
+        "src/bridge/tracks.rs",
         "src/bridge/video.rs",
     ])
     .cpp_files(["cpp/graphics.cpp", "cpp/videoitem.h", "cpp/videoitem.cpp"])

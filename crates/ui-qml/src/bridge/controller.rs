@@ -41,6 +41,9 @@ pub mod qobject {
         fn next(self: &PlayerController);
         #[qinvokable]
         fn prev(self: &PlayerController);
+        /// Carga un subtítulo externo y lo selecciona.
+        #[qinvokable]
+        fn load_subtitle(self: &PlayerController, url: &QString);
         /// `kind`: 0 video, 1 audio, 2 subtítulos; `id < 0` desactiva.
         #[qinvokable]
         fn select_track(self: &PlayerController, kind: i32, id: i32);
@@ -172,6 +175,10 @@ impl qobject::PlayerController {
 
     pub fn prev(&self) {
         self.send(UiIntent::Prev);
+    }
+
+    pub fn load_subtitle(&self, url: &QString) {
+        self.send(UiIntent::LoadExternalSub(local_path(url)));
     }
 
     pub fn select_track(&self, kind: i32, id: i32) {
