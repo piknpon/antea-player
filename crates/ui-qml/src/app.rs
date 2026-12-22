@@ -1,0 +1,210 @@
+//! Composition root de la GUI: MpvEngine (modo Gui) + stores + PlayerService.
+
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+
+use antea_core::config::Config;
+use antea_core::ports::{ConfigStore, MediaLibraryStore, PlaybackEngine};
+use antea_core::reload::spawn_hot_reload;
+use antea_core::service::{PlayerService, Ports, ServiceStreams};
+use antea_mpv_backend::{EngineMode, MpvEngine};
+use antea_storage::watch::DEBOUNCE;
+use antea_storage::{AppPaths, FsMediaLibrary, FsWatcher, TomlConfigStore};
+use tokio::runtime::Handle;
+use tokio::sync::{mpsc, watch};
+use tokio_util::sync::CancellationToken;
+
+use crate::intent::{self, UiIntent, INTENT_CAPACITY};
+use crate::video;
+
+/// Argumentos de `antea-player [--config PATH] [--no-resume] [ARCHIVO]`.
+#[derive(Debug, Default, Clone)]
+pub struct Args {
+    pub config: Option<PathBuf>,
+    pub no_resume: bool,
+    pub file: Option<PathBuf>,
+}
+
+impl Args {
+    pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Self, String> {
+        let mut out = Self::default();
+        let mut args = args.into_iter();
+        while let Some(arg) = args.next() {
+            match arg.as_str() {
+                "--no-resume" => out.no_resume = true,
+                "--config" => {
+                    out.config = Some(args.next().ok_or("--config requiere una ruta")?.into());
+                }
+                "-h" | "--help" => return Err(USAGE.into()),
+                flag if flag.starts_with("--") => {
+                    return Err(format!("opción desconocida: {flag}\n{USAGE}"));
+                }
+                file if out.file.is_none() => out.file = Some(file.into()),
+                extra => return Err(format!("argumento de más: {extra}\n{USAGE}")),
+            }
+        }
+        Ok(out)
+    }
+}
+
+pub const USAGE: &str = "uso: antea-player [--config RUTA] [--no-resume] [ARCHIVO]";
+
+/// `--no-resume` aplicado sobre la config del archivo.
+struct GuiConfig {
+    store: Arc<TomlConfigStore>,
+    no_resume: bool,
+}
+
+impl ConfigStore for GuiConfig {
+    fn current(&self) -> Config {
+        let mut config = self.store.current();
+        if self.no_resume {
+            config.resume.enabled = false;
+        }
+        config
+    }
+
+    fn watch(&self) -> watch::Receiver<Config> {
+        self.store.watch()
+    }
+}
+
+/// Lo que los objetos QML necesitan del núcleo.
+pub struct GuiContext {
+    pub intents: mpsc::Sender<UiIntent>,
+    pub service: PlayerService,
+    // TEMPORAL: lo usan los atajos recargables (T05-09).
+    #[allow(dead_code)]
+    pub config: Arc<TomlConfigStore>,
+    // TEMPORAL: lo usa el puente de eventos (T05-05).
+    #[allow(dead_code)]
+    pub runtime: Handle,
+    pub cancel: CancellationToken,
+    // TEMPORAL: lo usa el puente de eventos (T05-05).
+    #[allow(dead_code)]
+    streams: Mutex<Option<ServiceStreams>>,
+}
+
+impl GuiContext {
+    /// Flujos del servicio (los toma una sola vez el `PlayerController`).
+    #[allow(dead_code)] // TEMPORAL: T05-05.
+    pub fn take_streams(&self) -> Option<ServiceStreams> {
+        self.streams
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take()
+    }
+}
+
+static CONTEXT: OnceLock<GuiContext> = OnceLock::new();
+
+/// Contexto global de la GUI (existe antes de cargar el QML).
+pub fn context() -> Option<&'static GuiContext> {
+    CONTEXT.get()
+}
+
+/// Componentes en marcha (los conserva `main` hasta salir).
+pub struct GuiApp {
+    /// Mantiene vivo el motor hasta el final de `main`.
+    _engine: Arc<MpvEngine>,
+    _watcher: Option<FsWatcher>,
+}
+
+impl GuiApp {
+    /// Ensambla el núcleo y publica el [`GuiContext`]. Llamar una vez, desde
+    /// el hilo principal antes de crear la app de Qt.
+    pub fn build(args: &Args, runtime: Handle) -> Result<Self, String> {
+        let _enter = runtime.enter();
+        let mut paths = AppPaths::from_env().map_err(|e| e.to_string())?;
+        if let Some(path) = &args.config {
+            paths = if path.is_dir() {
+                paths.with_config_dir(path)
+            } else {
+                paths.with_config_file(path)
+            };
+        }
+        let store = Arc::new(TomlConfigStore::load(&paths).map_err(|e| e.to_string())?);
+        let config = Arc::new(GuiConfig {
+            store: Arc::clone(&store),
+            no_resume: args.no_resume,
+        });
+        let engine = Arc::new(
+            MpvEngine::new(&config.current(), EngineMode::Gui).map_err(|e| e.to_string())?,
+        );
+        video::set_engine(Arc::clone(&engine));
+        let library: Arc<dyn MediaLibraryStore> = Arc::new(FsMediaLibrary::new(&paths));
+        let service = PlayerService::new(
+            Ports {
+                engine: engine.clone(),
+                library,
+                config,
+            },
+            runtime.clone(),
+        );
+        let streams = service.start().map_err(|e| e.to_string())?;
+
+        let cancel = CancellationToken::new();
+        let watcher = match FsWatcher::spawn(Arc::clone(&store), DEBOUNCE, cancel.child_token()) {
+            Ok((watcher, subtitles)) => {
+                let engine: Arc<dyn PlaybackEngine> = engine.clone();
+                spawn_hot_reload(engine, store.watch(), subtitles, cancel.child_token());
+                Some(watcher)
+            }
+            Err(err) => {
+                tracing::warn!(%err, "sin recarga en caliente de la configuración");
+                None
+            }
+        };
+
+        let (intents, rx) = mpsc::channel(INTENT_CAPACITY);
+        runtime.spawn(intent::run(service.clone(), rx, cancel.child_token()));
+
+        // vo=libmpv necesita el contexto de render antes del primer `Load`.
+        if let Some(file) = args.file.clone() {
+            let tx = intents.clone();
+            let mut ready = video::render_ready();
+            runtime.spawn(async move {
+                if ready.wait_for(|ready| *ready).await.is_ok() {
+                    intent::try_send(&tx, UiIntent::Open(file));
+                }
+            });
+        }
+
+        let context = GuiContext {
+            intents,
+            service,
+            config: store,
+            runtime,
+            cancel,
+            streams: Mutex::new(Some(streams)),
+        };
+        if CONTEXT.set(context).is_err() {
+            return Err("la GUI ya estaba inicializada".into());
+        }
+        Ok(Self {
+            _engine: engine,
+            _watcher: watcher,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn parse(args: &[&str]) -> Result<Args, String> {
+        Args::parse(args.iter().map(|s| (*s).to_owned()))
+    }
+
+    #[test]
+    fn arguments() {
+        let a = parse(&["--no-resume", "video.mkv"]).unwrap();
+        assert!(a.no_resume);
+        assert_eq!(a.file, Some(PathBuf::from("video.mkv")));
+        let a = parse(&["--config", "/c.toml"]).unwrap();
+        assert_eq!(a.config, Some(PathBuf::from("/c.toml")));
+        assert!(parse(&["--volar"]).is_err());
+        assert!(parse(&["a", "b"]).is_err());
+        assert!(parse(&["--config"]).is_err());
+    }
+}

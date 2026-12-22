@@ -14,6 +14,8 @@ path = "src/main.rs"
 [dependencies]
 antea-core.workspace = true
 antea-mpv-backend.workspace = true
+antea-storage.workspace = true
+tokio-util.workspace = true
 cxx = "1"
 cxx-qt = "0.10"
 cxx-qt-lib = { version = "0.10", features = ["qt_gui", "qt_qml"] }

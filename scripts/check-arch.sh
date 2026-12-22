@@ -15,6 +15,7 @@ cd "$ROOT"
 UNSAFE_ALLOWLIST=(
     # Puentes cxx/cxx-qt de la UI: la sintaxis exige `unsafe extern "C++"`.
     crates/ui-qml/src/bridge/mod.rs
+    crates/ui-qml/src/bridge/controller.rs
     crates/ui-qml/src/bridge/graphics.rs
     crates/ui-qml/src/bridge/video.rs
 )

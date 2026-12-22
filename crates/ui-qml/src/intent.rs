@@ -1,0 +1,108 @@
+//! Órdenes de la UI hacia el núcleo, por un canal acotado (§3.3, §4).
+//!
+//! Los invocables de QML solo hacen `try_send` (nunca bloquean el hilo de
+//! Qt); una tarea de tokio las ejecuta sobre `PlayerService`.
+
+use std::path::PathBuf;
+
+use antea_core::model::{PlayerCommand, SeekTarget, TrackKind};
+use antea_core::service::PlayerService;
+use antea_storage::canonical_media_path;
+use tokio::sync::mpsc;
+use tokio_util::sync::CancellationToken;
+
+/// Capacidad de la cola de órdenes de la UI.
+pub const INTENT_CAPACITY: usize = 32;
+
+/// Orden de la UI.
+#[derive(Debug, Clone, PartialEq)]
+pub enum UiIntent {
+    Open(PathBuf),
+    PlayPause,
+    /// Posición absoluta en segundos.
+    Seek(f64),
+    /// Desplazamiento en segundos.
+    SeekRelative(f64),
+    SetVolume(i32),
+    Next,
+    Prev,
+    // TEMPORAL: lo usa el drawer de playlist (T05-08).
+    #[allow(dead_code)]
+    Jump(usize),
+    SelectTrack {
+        kind: TrackKind,
+        id: Option<i64>,
+    },
+    // TEMPORAL: lo usa el selector de pistas (T05-07).
+    #[allow(dead_code)]
+    LoadExternalSub(PathBuf),
+}
+
+/// Encola una orden sin bloquear; si la cola está llena la descarta con `warn!`.
+pub fn try_send(tx: &mpsc::Sender<UiIntent>, intent: UiIntent) -> bool {
+    match tx.try_send(intent) {
+        Ok(()) => true,
+        Err(mpsc::error::TrySendError::Full(intent)) => {
+            tracing::warn!(?intent, "cola de órdenes de la UI llena; se descarta");
+            false
+        }
+        Err(mpsc::error::TrySendError::Closed(intent)) => {
+            tracing::warn!(?intent, "el núcleo ya no acepta órdenes");
+            false
+        }
+    }
+}
+
+/// Ejecuta las órdenes de la UI hasta que se cierre el canal o `cancel`.
+pub async fn run(
+    service: PlayerService,
+    mut rx: mpsc::Receiver<UiIntent>,
+    cancel: CancellationToken,
+) {
+    loop {
+        let intent = tokio::select! {
+            biased;
+            () = cancel.cancelled() => break,
+            intent = rx.recv() => match intent {
+                Some(intent) => intent,
+                None => break,
+            },
+        };
+        tracing::debug!(?intent, "orden de la UI");
+        if let Err(err) = execute(&service, intent).await {
+            tracing::warn!(%err, "no se pudo ejecutar la orden");
+        }
+    }
+}
+
+async fn execute(service: &PlayerService, intent: UiIntent) -> antea_core::Result<()> {
+    let command = match intent {
+        UiIntent::Open(path) => return service.open(canonical_media_path(&path).await),
+        UiIntent::Next => return service.next().map(drop),
+        UiIntent::Prev => return service.prev().map(drop),
+        UiIntent::Jump(idx) => return service.jump(idx).map(drop),
+        UiIntent::PlayPause => PlayerCommand::PlayPause,
+        UiIntent::Seek(secs) => PlayerCommand::Seek(SeekTarget::Absolute(
+            std::time::Duration::from_secs_f64(secs.max(0.0)),
+        )),
+        UiIntent::SeekRelative(delta) => PlayerCommand::Seek(SeekTarget::Relative(delta)),
+        UiIntent::SetVolume(v) => PlayerCommand::set_volume(v),
+        UiIntent::SelectTrack { kind, id } => PlayerCommand::SelectTrack { kind, id },
+        UiIntent::LoadExternalSub(path) => PlayerCommand::LoadExternalSub(path),
+    };
+    service.send(command)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn full_queue_returns_immediately() {
+        let (tx, _rx) = mpsc::channel(1);
+        assert!(try_send(&tx, UiIntent::PlayPause));
+        let started = std::time::Instant::now();
+        assert!(!try_send(&tx, UiIntent::PlayPause));
+        assert!(started.elapsed() < std::time::Duration::from_millis(5));
+    }
+}

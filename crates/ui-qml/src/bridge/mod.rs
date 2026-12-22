@@ -6,5 +6,6 @@
 // La sintaxis de los puentes exige `unsafe extern "C++"`; solo aquí.
 #![allow(unsafe_code)]
 
+pub mod controller;
 pub mod graphics;
 pub mod video;

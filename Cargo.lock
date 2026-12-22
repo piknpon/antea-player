@@ -122,11 +122,13 @@ version = "0.1.0"
 dependencies = [
  "antea-core",
  "antea-mpv-backend",
+ "antea-storage",
  "cxx",
  "cxx-qt",
  "cxx-qt-build",
  "cxx-qt-lib",
  "tokio",
+ "tokio-util",
  "tracing",
  "tracing-subscriber",
 ]
