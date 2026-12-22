@@ -180,6 +180,11 @@ impl Playlist {
         }
     }
 
+    /// Restaura un índice actual previo (para deshacer una navegación fallida).
+    pub(crate) fn restore_current(&mut self, current: Option<usize>) {
+        self.current = current.filter(|&i| i < self.items.len());
+    }
+
     fn move_to(&mut self, target: Option<usize>) -> Option<&MediaItem> {
         let idx = target?;
         self.current = Some(idx);

@@ -1,0 +1,405 @@
+//! Casos de uso: abrir con arranque instantáneo, navegación y *resume*.
+
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use tokio::runtime::Handle;
+use tokio::sync::{mpsc, watch};
+use tokio_util::sync::CancellationToken;
+
+use crate::coalesce::spawn_coalesced;
+use crate::model::{EndReason, MediaItem, PlaybackState, PlayerCommand, PlayerEvent, SeekTarget};
+use crate::playlist::{Playlist, RepeatMode};
+use crate::ports::{ConfigStore, MediaLibraryStore, PlaybackEngine, SCAN_BATCH_CAPACITY};
+use crate::resume::{ResumeKey, ResumePoint, ResumePolicy};
+use crate::sync::lock;
+use crate::Result;
+
+/// Capacidad del canal de eventos que [`PlayerService::start`] entrega a la UI.
+pub const UI_EVENT_CAPACITY: usize = 64;
+
+/// Adaptadores que necesita el servicio.
+#[derive(Clone)]
+pub struct Ports {
+    /// Motor de reproducción.
+    pub engine: Arc<dyn PlaybackEngine>,
+    /// Biblioteca (escaneo y *resume*).
+    pub library: Arc<dyn MediaLibraryStore>,
+    /// Configuración.
+    pub config: Arc<dyn ConfigStore>,
+}
+
+/// Resumen barato de la playlist para la UI; `version` cambia con cada
+/// modificación (la UI pide los ítems con [`PlayerService::with_playlist`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct PlaylistSnapshot {
+    /// Contador de modificaciones.
+    pub version: u64,
+    /// Número de ítems.
+    pub len: usize,
+    /// Índice del ítem actual.
+    pub current: Option<usize>,
+    /// Modo de repetición.
+    pub repeat: RepeatMode,
+}
+
+/// Flujos que produce [`PlayerService::start`].
+pub struct ServiceStreams {
+    /// Estado de reproducción (posición coalescida a ~100 ms).
+    pub state: watch::Receiver<PlaybackState>,
+    /// Eventos discretos, para notificaciones. Si el consumidor no da abasto
+    /// se descartan (el estado autoritativo es `state`).
+    pub events: mpsc::Receiver<PlayerEvent>,
+}
+
+/// Orquestador de reproducción: playlist, arranque instantáneo y *resume*.
+///
+/// Es barato de clonar (`Arc` interno). Sus métodos síncronos no hacen E/S ni
+/// bloquean: pueden llamarse desde el hilo de UI. Las tareas en segundo plano
+/// se lanzan en el runtime indicado en [`PlayerService::new`].
+#[derive(Clone)]
+pub struct PlayerService {
+    inner: Arc<Inner>,
+}
+
+struct Inner {
+    ports: Ports,
+    rt: Handle,
+    cancel: CancellationToken,
+    session: Mutex<Session>,
+    playlist_tx: watch::Sender<PlaylistSnapshot>,
+}
+
+#[derive(Default)]
+struct Session {
+    playlist: Playlist,
+    version: u64,
+    /// Aumenta con cada `Load` enviado.
+    generation: u64,
+    /// Escaneo de la carpeta del último `open`.
+    scan: Option<CancellationToken>,
+    pending_resume: Option<PendingResume>,
+}
+
+impl Session {
+    fn snapshot(&self) -> PlaylistSnapshot {
+        PlaylistSnapshot {
+            version: self.version,
+            len: self.playlist.len(),
+            current: self.playlist.current_index(),
+            repeat: self.playlist.repeat(),
+        }
+    }
+}
+
+/// *Resume* del archivo en carga: se aplica cuando se conocen a la vez el
+/// punto guardado y `FileLoaded`, en cualquier orden.
+struct PendingResume {
+    generation: u64,
+    path: PathBuf,
+    policy: ResumePolicy,
+    lookup: Option<Option<ResumePoint>>,
+    loaded: Option<Option<Duration>>,
+}
+
+impl PlayerService {
+    /// Crea el servicio. `rt` es el runtime donde corren las tareas de fondo.
+    pub fn new(ports: Ports, rt: Handle) -> Self {
+        Self {
+            inner: Arc::new(Inner {
+                ports,
+                rt,
+                cancel: CancellationToken::new(),
+                session: Mutex::new(Session::default()),
+                playlist_tx: watch::Sender::new(PlaylistSnapshot::default()),
+            }),
+        }
+    }
+
+    /// Toma los eventos del motor y lanza la coalescencia, el bucle que
+    /// reacciona a los eventos (resume tras `FileLoaded`, avance de playlist al
+    /// terminar). Llamar una sola vez.
+    pub fn start(&self) -> Result<ServiceStreams> {
+        let raw = self.inner.ports.engine.take_events()?;
+        let _rt = self.inner.rt.enter();
+        let (state, mut discrete) = spawn_coalesced(raw);
+
+        let (ui_tx, ui_rx) = mpsc::channel(UI_EVENT_CAPACITY);
+        let service = self.clone();
+        let cancel = self.inner.cancel.clone();
+        self.inner.rt.spawn(async move {
+            loop {
+                let event = tokio::select! {
+                    biased;
+                    () = cancel.cancelled() => break,
+                    event = discrete.recv() => match event {
+                        Some(event) => event,
+                        None => break,
+                    },
+                };
+                service.handle_event(&event);
+                if let Err(mpsc::error::TrySendError::Full(event)) = ui_tx.try_send(event) {
+                    tracing::debug!(?event, "la UI no consume eventos; se descarta");
+                }
+            }
+        });
+        Ok(ServiceStreams {
+            state,
+            events: ui_rx,
+        })
+    }
+
+    /// Abre un archivo priorizando el primer frame:
+    ///
+    /// 1. Playlist de un solo ítem y `Load` al motor **antes** de cualquier E/S.
+    /// 2. Consulta el *resume* en paralelo; el `Seek` se envía tras `FileLoaded`.
+    /// 3. Escanea la carpeta en segundo plano y añade los lotes a la playlist.
+    /// 4. Cancela el escaneo de un `open` anterior.
+    ///
+    /// `path` debe ser absoluta y canónica (la resuelve el adaptador).
+    pub fn open(&self, path: impl Into<PathBuf>) -> Result<()> {
+        let path = path.into();
+        let mut session = lock(&self.inner.session);
+        self.inner.load_locked(&mut session, &path)?;
+
+        let repeat = session.playlist.repeat();
+        session.playlist = Playlist::with_current(MediaItem::from_path(path.clone()));
+        session.playlist.set_repeat(repeat);
+        session.version += 1;
+        if let Some(previous) = session.scan.take() {
+            previous.cancel();
+        }
+        let scan = self.inner.cancel.child_token();
+        session.scan = Some(scan.clone());
+        let snapshot = session.snapshot();
+        drop(session);
+
+        self.inner.playlist_tx.send_replace(snapshot);
+        if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
+            self.inner.spawn_scan(dir.to_path_buf(), scan);
+        }
+        Ok(())
+    }
+
+    /// Pasa al siguiente ítem (ver [`Playlist::next`]); `None` si no hay.
+    pub fn next(&self) -> Result<Option<MediaItem>> {
+        self.inner.navigate(|p| p.next().cloned())
+    }
+
+    /// Vuelve al ítem anterior (ver [`Playlist::prev`]); `None` si no hay.
+    pub fn prev(&self) -> Result<Option<MediaItem>> {
+        self.inner.navigate(|p| p.prev().cloned())
+    }
+
+    /// Salta al ítem `idx`; `None` si está fuera de rango.
+    pub fn jump(&self, idx: usize) -> Result<Option<MediaItem>> {
+        self.inner.navigate(|p| p.jump(idx).cloned())
+    }
+
+    /// Carga lo que toque al terminar el archivo según el modo de repetición.
+    pub fn on_end_of_file(&self) -> Result<Option<MediaItem>> {
+        self.inner.navigate(|p| p.on_end_of_file().cloned())
+    }
+
+    /// Cambia el modo de repetición.
+    pub fn set_repeat(&self, repeat: RepeatMode) {
+        let mut session = lock(&self.inner.session);
+        session.playlist.set_repeat(repeat);
+        session.version += 1;
+        let snapshot = session.snapshot();
+        drop(session);
+        self.inner.playlist_tx.send_replace(snapshot);
+    }
+
+    /// Envía un comando directo al motor (play/pause, volumen, pistas…).
+    pub fn send(&self, cmd: PlayerCommand) -> Result<()> {
+        self.inner.ports.engine.send(cmd)
+    }
+
+    /// Suscripción al resumen de la playlist.
+    pub fn subscribe_playlist(&self) -> watch::Receiver<PlaylistSnapshot> {
+        self.inner.playlist_tx.subscribe()
+    }
+
+    /// Acceso de solo lectura a la playlist (sección crítica breve: no hacer
+    /// E/S ni esperar dentro de `f`).
+    pub fn with_playlist<R>(&self, f: impl FnOnce(&Playlist) -> R) -> R {
+        f(&lock(&self.inner.session).playlist)
+    }
+
+    /// Reacciona a un evento discreto del motor. [`start`](Self::start) lo
+    /// llama automáticamente; es público para composiciones a medida.
+    pub fn handle_event(&self, event: &PlayerEvent) {
+        match event {
+            PlayerEvent::FileLoaded { path, duration } => self.inner.file_loaded(path, *duration),
+            PlayerEvent::EndOfFile { reason } => {
+                self.inner.file_ended();
+                if *reason == EndReason::Eof {
+                    if let Err(err) = self.on_end_of_file() {
+                        tracing::warn!(%err, "no se pudo cargar el siguiente ítem");
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+impl Inner {
+    /// Envía `Load` y prepara el *resume* del archivo. Se llama con la sesión
+    /// bloqueada para que un `FileLoaded` inmediato encuentre el pendiente.
+    fn load_locked(self: &Arc<Self>, session: &mut Session, path: &Path) -> Result<()> {
+        self.ports
+            .engine
+            .send(PlayerCommand::Load(path.to_path_buf()))?;
+        session.generation += 1;
+        let resume = self.ports.config.current().resume;
+        session.pending_resume = resume.enabled.then(|| PendingResume {
+            generation: session.generation,
+            path: path.to_path_buf(),
+            policy: resume.policy(),
+            lookup: None,
+            loaded: None,
+        });
+        if resume.enabled {
+            self.spawn_resume_lookup(session.generation, path);
+        }
+        Ok(())
+    }
+
+    fn navigate(
+        self: &Arc<Self>,
+        f: impl FnOnce(&mut Playlist) -> Option<MediaItem>,
+    ) -> Result<Option<MediaItem>> {
+        let mut session = lock(&self.session);
+        let before = session.playlist.current_index();
+        let Some(item) = f(&mut session.playlist) else {
+            return Ok(None);
+        };
+        if let Err(err) = self.load_locked(&mut session, &item.path) {
+            session.playlist.restore_current(before);
+            return Err(err);
+        }
+        session.version += 1;
+        let snapshot = session.snapshot();
+        drop(session);
+        self.playlist_tx.send_replace(snapshot);
+        Ok(Some(item))
+    }
+
+    fn spawn_resume_lookup(self: &Arc<Self>, generation: u64, path: &Path) {
+        let inner = Arc::clone(self);
+        let key = ResumeKey::from_path(path);
+        self.rt.spawn(async move {
+            let lookup = tokio::select! {
+                biased;
+                () = inner.cancel.cancelled() => return,
+                lookup = inner.ports.library.load_resume(key) => lookup,
+            };
+            let point = lookup.unwrap_or_else(|err| {
+                tracing::warn!(%err, "no se pudo leer el punto de reproducción");
+                None
+            });
+            let mut session = lock(&inner.session);
+            if let Some(pending) = session
+                .pending_resume
+                .as_mut()
+                .filter(|p| p.generation == generation)
+            {
+                pending.lookup = Some(point);
+                inner.try_apply_resume(&mut session);
+            }
+        });
+    }
+
+    fn file_loaded(&self, path: &Path, duration: Option<Duration>) {
+        let mut session = lock(&self.session);
+        if let Some(pending) = session
+            .pending_resume
+            .as_mut()
+            .filter(|p| p.path == path && p.loaded.is_none())
+        {
+            pending.loaded = Some(duration);
+            self.try_apply_resume(&mut session);
+        }
+    }
+
+    /// El archivo ya cargado terminó: un *resume* aún pendiente (lectura lenta)
+    /// ya no tiene sentido. Si el pendiente es de un `Load` posterior (aún sin
+    /// `FileLoaded`), se conserva.
+    fn file_ended(&self) {
+        let mut session = lock(&self.session);
+        if session
+            .pending_resume
+            .as_ref()
+            .is_some_and(|p| p.loaded.is_some())
+        {
+            session.pending_resume = None;
+        }
+    }
+
+    fn try_apply_resume(&self, session: &mut Session) {
+        let ready = session
+            .pending_resume
+            .as_ref()
+            .is_some_and(|p| p.lookup.is_some() && p.loaded.is_some());
+        if !ready {
+            return;
+        }
+        let Some(PendingResume {
+            policy,
+            lookup: Some(point),
+            loaded: Some(duration),
+            ..
+        }) = session.pending_resume.take()
+        else {
+            return;
+        };
+        if let Some(position) = point.and_then(|p| policy.should_apply(&p, duration)) {
+            let seek = PlayerCommand::Seek(SeekTarget::Absolute(position));
+            if let Err(err) = self.ports.engine.send(seek) {
+                tracing::warn!(%err, "no se pudo aplicar el punto de reproducción");
+            }
+        }
+    }
+
+    fn spawn_scan(self: &Arc<Self>, dir: PathBuf, token: CancellationToken) {
+        let inner = Arc::clone(self);
+        self.rt.spawn(async move {
+            let (tx, mut rx) = mpsc::channel(SCAN_BATCH_CAPACITY);
+            let library = Arc::clone(&inner.ports.library);
+            let scan = library.scan_folder(dir.clone(), token.clone(), tx);
+            let consume = async {
+                while let Some(batch) = rx.recv().await {
+                    inner.accept_batch(&token, batch);
+                }
+            };
+            let (result, ()) = tokio::join!(scan, consume);
+            if let Err(err) = result {
+                if !token.is_cancelled() {
+                    tracing::warn!(dir = %dir.display(), %err, "falló el escaneo de la carpeta");
+                }
+            }
+        });
+    }
+
+    fn accept_batch(&self, token: &CancellationToken, batch: Vec<MediaItem>) {
+        let mut session = lock(&self.session);
+        // Comprobado bajo el candado: `open` cancela el token con él tomado,
+        // así que ningún lote de una carpeta anterior entra tras un nuevo `open`.
+        if token.is_cancelled() {
+            return;
+        }
+        if session.playlist.extend_sorted(batch) == 0 {
+            return;
+        }
+        session.version += 1;
+        let snapshot = session.snapshot();
+        drop(session);
+        self.playlist_tx.send_replace(snapshot);
+    }
+}
+
+#[cfg(test)]
+mod tests;
