@@ -4,6 +4,7 @@
 //! (ver `docs/base/antea-player.md` §2.1).
 #![forbid(unsafe_code)]
 
+pub mod coalesce;
 pub mod config;
 pub mod error;
 pub mod model;

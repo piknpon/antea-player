@@ -14,7 +14,7 @@ test-util = []
 [dependencies]
 serde.workspace = true
 thiserror.workspace = true
-tokio = { workspace = true, features = ["sync", "time", "macros"] }
+tokio = { workspace = true, features = ["sync", "rt", "time", "macros"] }
 tokio-util.workspace = true
 
 [dev-dependencies]
