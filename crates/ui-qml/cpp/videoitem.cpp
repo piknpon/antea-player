@@ -1,12 +1,14 @@
 #include "videoitem.h"
 
 #include <QtCore/QByteArray>
+#include <QtCore/QCoreApplication>
+#include <QtCore/QMetaObject>
 #include <QtGui/QOpenGLContext>
 #include <QtOpenGL/QOpenGLFramebufferObject>
 #include <QtQuick/QQuickOpenGLUtils>
 
+// Incluye también videobridge.h (UpdateNotifier, gl_proc_address).
 #include "antea-ui-qml/src/bridge/video.cxx.h"
-#include "videobridge.h"
 
 namespace antea {
 
@@ -20,6 +22,30 @@ std::size_t gl_proc_address(rust::Str name)
     return reinterpret_cast<std::size_t>(context->getProcAddress(symbol));
 }
 
+UpdateNotifier::UpdateNotifier(QQuickItem *item)
+    : m_item(item)
+{
+}
+
+void UpdateNotifier::notify() const
+{
+    // Copiar un QPointer es seguro entre hilos (contador atómico); leerlo
+    // solo se hace en el hilo de GUI, donde también se destruye el item.
+    QPointer<QQuickItem> item = m_item;
+    QCoreApplication *app = QCoreApplication::instance();
+    if (app == nullptr) {
+        return;
+    }
+    QMetaObject::invokeMethod(
+        app,
+        [item]() {
+            if (item) {
+                item->update();
+            }
+        },
+        Qt::QueuedConnection);
+}
+
 } // namespace antea
 
 namespace {
@@ -29,13 +55,14 @@ namespace {
 class MpvRenderer final : public QQuickFramebufferObject::Renderer
 {
 public:
-    MpvRenderer()
-        : m_rust(antea::video_renderer_new())
+    explicit MpvRenderer(QQuickItem *item)
+        : m_rust(antea::video_renderer_new(std::make_unique<antea::UpdateNotifier>(item)))
     {
     }
 
     QOpenGLFramebufferObject *createFramebufferObject(const QSize &size) override
     {
+        // `size` ya está en píxeles físicos (tamaño del item × devicePixelRatio).
         QOpenGLFramebufferObjectFormat format;
         format.setAttachment(QOpenGLFramebufferObject::CombinedDepthStencil);
         return new QOpenGLFramebufferObject(size, format);
@@ -62,5 +89,6 @@ MpvVideoItem::MpvVideoItem(QQuickItem *parent)
 
 QQuickFramebufferObject::Renderer *MpvVideoItem::createRenderer() const
 {
-    return new MpvRenderer();
+    // `createRenderer` es const en Qt; el notificador solo encola `update()`.
+    return new MpvRenderer(const_cast<MpvVideoItem *>(this));
 }
