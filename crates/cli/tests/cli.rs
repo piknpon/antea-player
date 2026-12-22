@@ -68,3 +68,32 @@ fn bad_usage_exits_two() {
     let status = cli().arg("volar").status().unwrap();
     assert_eq!(status.code(), Some(2));
 }
+
+#[test]
+fn tracks_json_has_a_video_track() {
+    let out = cli()
+        .args(["tracks", "av://lavfi:testsrc", "--json"])
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{:?}", out.status);
+    let tracks: serde_json::Value = serde_json::from_slice(&out.stdout).expect("JSON válido");
+    let videos = tracks
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|t| t["kind"] == "video")
+        .count();
+    assert!(videos >= 1, "{tracks}");
+}
+
+#[test]
+fn probe_headless_reports_memory_limits() {
+    let out = cli()
+        .args(["probe", "--headless", "av://lavfi:testsrc=duration=3"])
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{:?}", out.status);
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert!(text.contains("demuxer-max-bytes:      64 MiB"), "{text}");
+    assert!(text.contains("hwdec (pedido):         auto-safe"), "{text}");
+}

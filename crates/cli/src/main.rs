@@ -78,7 +78,8 @@ fn run(cli: Cli) -> Result<(), CliError> {
     let globals = Globals {
         config: cli.config,
         no_resume: cli.no_resume,
-        headless: cli.headless,
+        // `tracks` siempre inspecciona sin ventana ni audio.
+        headless: cli.headless || matches!(cli.command, Command::Tracks { .. }),
     };
     runtime.block_on(async move {
         let app = App::build(&globals)?;

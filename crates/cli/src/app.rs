@@ -49,8 +49,6 @@ impl ConfigStore for CliConfig {
 
 /// Componentes en marcha.
 pub struct App {
-    // TEMPORAL: lo usan `tracks` y `probe` (T04-02).
-    #[allow(dead_code)]
     pub engine: Arc<MpvEngine>,
     pub service: PlayerService,
     _watcher: Option<FsWatcher>,

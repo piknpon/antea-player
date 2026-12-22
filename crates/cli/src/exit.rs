@@ -19,8 +19,6 @@ pub enum Code {
     Failure = 1,
     Config = 3,
     Engine = 4,
-    // TEMPORAL: lo usa `tracks` (T04-02).
-    #[allow(dead_code)]
     Timeout = 5,
     Interrupted = 130,
 }
