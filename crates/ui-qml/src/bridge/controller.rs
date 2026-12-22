@@ -154,6 +154,7 @@ impl qobject::PlayerController {
     }
 
     pub fn seek(&self, seconds: f64) {
+        record_seek();
         self.send(UiIntent::Seek(seconds));
     }
 
@@ -197,4 +198,24 @@ fn local_path(url: &QString) -> PathBuf {
         }
     }
     PathBuf::from(text)
+}
+
+thread_local! {
+    /// (inicio de la ventana, seeks en ella): solo se toca desde el hilo de Qt.
+    static SEEK_RATE: std::cell::Cell<(std::time::Instant, u32)> =
+        std::cell::Cell::new((std::time::Instant::now(), 0));
+}
+
+/// Traza `ui=debug` con los `seek` por segundo (p. ej. al arrastrar la barra).
+fn record_seek() {
+    SEEK_RATE.with(|rate| {
+        let (start, count) = rate.get();
+        let elapsed = start.elapsed();
+        if elapsed >= std::time::Duration::from_secs(1) {
+            tracing::debug!(target: "ui", seeks = count, segundos = elapsed.as_secs_f32(), "seeks por segundo");
+            rate.set((std::time::Instant::now(), 1));
+        } else {
+            rate.set((start, count + 1));
+        }
+    });
 }

@@ -8,7 +8,13 @@ Window {
     height: 720
     visible: true
     color: "black"
-    title: "antea-player"
+    title: player.title.length > 0 ? player.title + " — antea-player" : "antea-player"
+
+    readonly property bool fullscreen: visibility === Window.FullScreen
+
+    function toggleFullscreen() {
+        visibility = fullscreen ? Window.Windowed : Window.FullScreen;
+    }
 
     PlayerController {
         id: player
@@ -19,25 +25,20 @@ Window {
         anchors.fill: parent
     }
 
-    // TEMPORAL (T05-04): botón de prueba; el OSD llega con T05-06.
-    Rectangle {
-        anchors.left: parent.left
-        anchors.bottom: parent.bottom
-        anchors.margins: 16
-        width: 120
-        height: 40
-        radius: 6
-        color: "#cc202020"
+    MouseArea {
+        anchors.fill: parent
+        hoverEnabled: true
+        acceptedButtons: Qt.LeftButton
+        // Cursor oculto en pantalla completa cuando el OSD está escondido.
+        cursorShape: root.fullscreen && !osd.shown ? Qt.BlankCursor : Qt.ArrowCursor
+        onPositionChanged: osd.poke()
+        onClicked: osd.poke()
+        onDoubleClicked: root.toggleFullscreen()
+    }
 
-        Text {
-            anchors.centerIn: parent
-            color: "white"
-            text: "Play/Pausa"
-        }
-
-        MouseArea {
-            anchors.fill: parent
-            onClicked: player.playPause()
-        }
+    Osd {
+        id: osd
+        anchors.fill: parent
+        player: player
     }
 }
