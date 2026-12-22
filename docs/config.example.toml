@@ -40,6 +40,7 @@ vd-lavc-threads = "2"
 "Left" = "seek-backward"
 "Up" = "volume-up"
 "Down" = "volume-down"
+"m" = "toggle-mute"
 "a" = { next-track = "audio" }
 "s" = { next-track = "sub" }
 "f" = "toggle-fullscreen"

@@ -31,6 +31,7 @@ Window {
         case "seek-backward": player.seekRelative(-seekStep); break;
         case "volume-up": player.setVolume(Math.min(100, player.volume + volumeStep)); break;
         case "volume-down": player.setVolume(Math.max(0, player.volume - volumeStep)); break;
+        case "toggle-mute": player.toggleMute(); break;
         case "next-track-video": player.cycleTrack(0); break;
         case "next-track-audio": player.cycleTrack(1); break;
         case "next-track-sub": player.cycleTrack(2); break;

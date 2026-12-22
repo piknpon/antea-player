@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use antea_core::model::MediaItem;
+use antea_core::model::{MediaItem, SessionPrefs};
 use antea_core::ports::{BoxFuture, MediaLibraryStore};
 use antea_core::resume::{ResumeKey, ResumePoint};
 use tokio::sync::mpsc;
@@ -10,25 +10,41 @@ use tokio_util::sync::CancellationToken;
 
 use crate::resume::ResumeStore;
 use crate::scan::FolderScanner;
+use crate::session::SessionStore;
 use crate::AppPaths;
 
-/// Escaneo de carpetas ([`FolderScanner`]) + puntos de reproducción
-/// ([`ResumeStore`]).
+/// Escaneo de carpetas ([`FolderScanner`]), puntos de reproducción
+/// ([`ResumeStore`]) y preferencias de sesión ([`SessionStore`]).
 #[derive(Debug)]
 pub struct FsMediaLibrary {
     scanner: FolderScanner,
     resume: ResumeStore,
+    session: SessionStore,
 }
 
 impl FsMediaLibrary {
     /// Biblioteca con las rutas de la aplicación.
     pub fn new(paths: &AppPaths) -> Self {
         Self::with_parts(FolderScanner::new(), ResumeStore::new(&paths.resume_file))
+            .with_session(SessionStore::new(&paths.session_file))
     }
 
-    /// Biblioteca a partir de sus piezas.
+    /// Biblioteca a partir de sus piezas. Las preferencias de sesión van junto
+    /// al archivo de *resume* (`session.toml`) salvo que se indique otra cosa
+    /// con [`with_session`](Self::with_session).
     pub fn with_parts(scanner: FolderScanner, resume: ResumeStore) -> Self {
-        Self { scanner, resume }
+        let session = SessionStore::new(resume.path().with_file_name("session.toml"));
+        Self {
+            scanner,
+            resume,
+            session,
+        }
+    }
+
+    /// Sustituye el almacén de preferencias de sesión.
+    pub fn with_session(mut self, session: SessionStore) -> Self {
+        self.session = session;
+        self
     }
 }
 
@@ -55,6 +71,14 @@ impl MediaLibraryStore for FsMediaLibrary {
 
     fn clear_resume(&self, key: ResumeKey) -> BoxFuture<'_, antea_core::Result<()>> {
         Box::pin(async move { Ok(self.resume.clear(&key).await?) })
+    }
+
+    fn load_session(&self) -> BoxFuture<'_, antea_core::Result<Option<SessionPrefs>>> {
+        Box::pin(async move { Ok(self.session.load().await?) })
+    }
+
+    fn save_session(&self, prefs: SessionPrefs) -> BoxFuture<'_, antea_core::Result<()>> {
+        Box::pin(async move { Ok(self.session.save(prefs).await?) })
     }
 }
 

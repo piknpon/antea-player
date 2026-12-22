@@ -121,6 +121,8 @@ pub enum Action {
     NextItem,
     /// Ítem anterior de la playlist.
     PrevItem,
+    /// Alternar el silencio.
+    ToggleMute,
     /// Abrir o cerrar la lista de la carpeta (solo GUI).
     TogglePlaylist,
     /// Abrir el panel de pistas (solo GUI).
@@ -136,6 +138,7 @@ fn default_keybindings() -> BTreeMap<String, Action> {
         ("Left", Action::SeekBackward),
         ("Up", Action::VolumeUp),
         ("Down", Action::VolumeDown),
+        ("M", Action::ToggleMute),
         ("A", Action::NextTrack(TrackKind::Audio)),
         ("S", Action::NextTrack(TrackKind::Sub)),
         ("F", Action::ToggleFullscreen),

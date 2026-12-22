@@ -30,6 +30,10 @@ pub enum PlayerCommand {
     Seek(SeekTarget),
     /// Fijar volumen `0..=100` (usar [`PlayerCommand::set_volume`] para acotar).
     SetVolume(u8),
+    /// Silenciar (`true`) o quitar el silencio.
+    SetMute(bool),
+    /// Alternar el silencio.
+    ToggleMute,
     /// Seleccionar pista; `id: None` la desactiva (p. ej. sin subtítulos).
     SelectTrack {
         /// Tipo de pista.
@@ -106,6 +110,8 @@ pub enum PlayerEvent {
     Paused(bool),
     /// Cambio de volumen.
     Volume(u8),
+    /// Cambio de silencio.
+    Muted(bool),
     /// Nueva lista de pistas.
     TracksChanged(Vec<TrackInfo>),
     /// Cambio del decodificador por hardware activo.

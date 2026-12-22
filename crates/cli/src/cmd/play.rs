@@ -111,6 +111,7 @@ fn apply(service: &PlayerService, cmd: Input, state: &PlaybackState) -> antea_co
         Input::PlayPause => Some(PlayerCommand::PlayPause),
         Input::Seek(delta) => Some(PlayerCommand::Seek(SeekTarget::Relative(delta))),
         Input::Volume(v) => Some(PlayerCommand::set_volume(v)),
+        Input::ToggleMute => Some(PlayerCommand::ToggleMute),
         Input::CycleAudio => track(TrackKind::Audio),
         Input::CycleSub => track(TrackKind::Sub),
         Input::Next => {

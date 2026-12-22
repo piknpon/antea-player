@@ -24,6 +24,8 @@ pub struct AppPaths {
     pub state_dir: PathBuf,
     /// Puntos de reproducción (`<state_dir>/resume.toml`).
     pub resume_file: PathBuf,
+    /// Preferencias de sesión: volumen y silencio (`<state_dir>/session.toml`).
+    pub session_file: PathBuf,
     /// Caché desechable (`$XDG_CACHE_HOME/antea-player`), p. ej. previews.
     pub cache_dir: PathBuf,
     /// Paleta del escritorio Antea (`$XDG_CACHE_HOME/antea/colors/current.json`,
@@ -87,6 +89,7 @@ impl AppPaths {
         Self {
             config_file: config_dir.join("config.toml"),
             resume_file: state_dir.join("resume.toml"),
+            session_file: state_dir.join("session.toml"),
             palette_file: cache_dir
                 .parent()
                 .unwrap_or(Path::new("."))

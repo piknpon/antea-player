@@ -1,6 +1,7 @@
 //! Casos de uso: abrir con arranque instantáneo, navegación y *resume*.
 
 mod resume_saver;
+mod session_prefs;
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -19,6 +20,7 @@ use crate::sync::lock;
 use crate::Result;
 
 use resume_saver::SaverHandle;
+use session_prefs::SessionHandle;
 
 /// Capacidad del canal de eventos que [`PlayerService::start`] entrega a la UI.
 pub const UI_EVENT_CAPACITY: usize = 64;
@@ -97,6 +99,7 @@ struct Inner {
     resumed_tx: watch::Sender<Option<ResumeApplied>>,
     failure_tx: watch::Sender<Option<PlaybackFailure>>,
     saver: Mutex<Option<SaverHandle>>,
+    prefs: Mutex<Option<SessionHandle>>,
 }
 
 #[derive(Default)]
@@ -150,6 +153,7 @@ impl PlayerService {
                 resumed_tx: watch::Sender::new(None),
                 failure_tx: watch::Sender::new(None),
                 saver: Mutex::new(None),
+                prefs: Mutex::new(None),
             }),
         }
     }
@@ -173,6 +177,15 @@ impl PlayerService {
             );
             *lock(&self.inner.saver) = Some(saver);
         }
+
+        // Volumen y silencio: se restauran ahora y se guardan al cambiar.
+        let prefs = session_prefs::spawn(
+            self.inner.ports.library.clone(),
+            self.inner.ports.engine.clone(),
+            state.clone(),
+            self.inner.cancel.child_token(),
+        );
+        *lock(&self.inner.prefs) = Some(prefs);
 
         let (ui_tx, ui_rx) = mpsc::channel(UI_EVENT_CAPACITY);
         let service = self.clone();
@@ -330,6 +343,10 @@ impl PlayerService {
         let saver = lock(&self.inner.saver).take();
         if let Some(saver) = saver {
             saver.shutdown().await;
+        }
+        let prefs = lock(&self.inner.prefs).take();
+        if let Some(prefs) = prefs {
+            prefs.shutdown().await;
         }
         self.inner.cancel.cancel();
     }

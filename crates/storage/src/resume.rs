@@ -55,6 +55,11 @@ impl ResumeStore {
         }
     }
 
+    /// Ruta de `resume.toml`.
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
     /// Cambia el tope de entradas (mínimo 1).
     pub fn with_max_entries(mut self, max: usize) -> Self {
         self.max_entries = max.max(1);

@@ -9,6 +9,8 @@ Item {
     property string icon
     property int iconSize: Theme.iconOsd
     property bool active: false
+    /// Color del icono activo (p. ej. `tertiary` para «silenciado», §4).
+    property color activeColor: Theme.primary
     signal clicked()
 
     implicitWidth: Theme.osdButton
@@ -23,7 +25,7 @@ Item {
         anchors.centerIn: parent
         name: button.icon
         size: button.iconSize
-        color: button.active ? Theme.primary : Theme.fg
+        color: button.active ? button.activeColor : Theme.fg
     }
 
     MouseArea {

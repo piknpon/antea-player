@@ -4,14 +4,15 @@ use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
 use super::BoxFuture;
-use crate::model::MediaItem;
+use crate::model::{MediaItem, SessionPrefs};
 use crate::resume::{ResumeKey, ResumePoint};
 use crate::Result;
 
 /// Capacidad recomendada del canal de lotes de [`MediaLibraryStore::scan_folder`].
 pub const SCAN_BATCH_CAPACITY: usize = 4;
 
-/// Lectura perezosa de carpetas y persistencia ligera de *resume*.
+/// Lectura perezosa de carpetas y persistencia ligera de *resume* y de las
+/// preferencias de sesión.
 ///
 /// Todos los métodos son asíncronos y se ejecutan en el runtime de `tokio`.
 pub trait MediaLibraryStore: Send + Sync {
@@ -34,4 +35,10 @@ pub trait MediaLibraryStore: Send + Sync {
 
     /// Borra el punto de reproducción de `key` (no es error si no existe).
     fn clear_resume(&self, key: ResumeKey) -> BoxFuture<'_, Result<()>>;
+
+    /// Preferencias de la sesión anterior (volumen, silencio); `None` si no hay.
+    fn load_session(&self) -> BoxFuture<'_, Result<Option<SessionPrefs>>>;
+
+    /// Guarda las preferencias de sesión (reemplaza las anteriores).
+    fn save_session(&self, prefs: SessionPrefs) -> BoxFuture<'_, Result<()>>;
 }

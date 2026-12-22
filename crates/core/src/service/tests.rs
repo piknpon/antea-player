@@ -498,3 +498,58 @@ async fn unreadable_files_are_reported_once_each() {
     tokio::time::sleep(ms(10)).await;
     assert!(!failures.has_changed().unwrap());
 }
+
+#[tokio::test(start_paused = true)]
+async fn session_prefs_are_restored_saved_and_flushed() {
+    use crate::model::SessionPrefs;
+    let saved = SessionPrefs {
+        volume: 40,
+        muted: true,
+    };
+    let f = fixture(InMemoryLibrary::new().with_session(saved));
+    let _streams = f.service.start().unwrap();
+    let commands = f.engine.wait_for_commands(2).await;
+    assert!(
+        commands.contains(&PlayerCommand::SetVolume(40)),
+        "{commands:?}"
+    );
+    assert!(
+        commands.contains(&PlayerCommand::SetMute(true)),
+        "{commands:?}"
+    );
+
+    // El motor refleja lo restaurado: no es un cambio que haya que guardar.
+    f.engine.emit(PlayerEvent::Volume(40)).await;
+    f.engine.emit(PlayerEvent::Muted(true)).await;
+    tokio::time::sleep(ms(1_500)).await;
+    assert!(!f
+        .library
+        .ops()
+        .iter()
+        .any(|op| matches!(op, LibraryOp::SaveSession(_))));
+
+    // Cambio del usuario: se guarda tras el debounce, no antes.
+    f.engine.emit(PlayerEvent::Volume(70)).await;
+    tokio::time::sleep(ms(500)).await;
+    assert_eq!(f.library.session(), Some(saved), "aún dentro del debounce");
+    tokio::time::sleep(ms(700)).await;
+    assert_eq!(
+        f.library.session(),
+        Some(SessionPrefs {
+            volume: 70,
+            muted: true
+        })
+    );
+
+    // Al apagar se guarda lo pendiente aunque no haya vencido el debounce.
+    f.engine.emit(PlayerEvent::Muted(false)).await;
+    tokio::time::sleep(ms(10)).await;
+    f.service.shutdown().await;
+    assert_eq!(
+        f.library.session(),
+        Some(SessionPrefs {
+            volume: 70,
+            muted: false
+        })
+    );
+}

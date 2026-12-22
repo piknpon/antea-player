@@ -7,6 +7,7 @@ pub mod palette;
 pub mod paths;
 pub mod resume;
 pub mod scan;
+pub mod session;
 pub mod watch;
 
 pub use config::{parse_config, TomlConfigStore};
@@ -16,4 +17,5 @@ pub use palette::{Palette, PaletteWatcher};
 pub use paths::AppPaths;
 pub use resume::{canonical_media_path, ResumeStore};
 pub use scan::FolderScanner;
+pub use session::SessionStore;
 pub use watch::FsWatcher;

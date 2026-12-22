@@ -38,6 +38,8 @@ pub struct PlaybackState {
     pub duration: Option<Duration>,
     /// Volumen `0..=100`.
     pub volume: u8,
+    /// Silencio.
+    pub muted: bool,
     /// Pistas disponibles.
     pub tracks: Vec<TrackInfo>,
     /// Decodificador por hardware en uso (p. ej. `vaapi`), si hay alguno.
@@ -45,6 +47,35 @@ pub struct PlaybackState {
     /// Pausa pedida al motor (independiente del archivo): mpv la conserva
     /// entre archivos, así que un `FileLoaded` en pausa no pasa a `Playing`.
     pub pause_requested: bool,
+}
+
+/// Preferencias que se conservan entre sesiones (no dependen del archivo).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SessionPrefs {
+    /// Volumen `0..=100`.
+    pub volume: u8,
+    /// Silencio.
+    #[serde(default)]
+    pub muted: bool,
+}
+
+impl Default for SessionPrefs {
+    fn default() -> Self {
+        Self {
+            volume: MAX_VOLUME,
+            muted: false,
+        }
+    }
+}
+
+impl SessionPrefs {
+    /// Preferencias actuales según el estado de reproducción.
+    pub fn from_state(state: &PlaybackState) -> Self {
+        Self {
+            volume: state.volume.min(MAX_VOLUME),
+            muted: state.muted,
+        }
+    }
 }
 
 impl Default for PlaybackState {
@@ -55,6 +86,7 @@ impl Default for PlaybackState {
             position: Duration::ZERO,
             duration: None,
             volume: MAX_VOLUME,
+            muted: false,
             tracks: Vec::new(),
             hwdec_active: None,
             pause_requested: false,
@@ -120,6 +152,7 @@ impl PlaybackState {
                 }
             }
             PlayerEvent::Volume(volume) => self.volume = (*volume).min(MAX_VOLUME),
+            PlayerEvent::Muted(muted) => self.muted = *muted,
             PlayerEvent::TracksChanged(tracks) => self.tracks.clone_from(tracks),
             PlayerEvent::HwdecChanged(hwdec) => self.hwdec_active.clone_from(hwdec),
             PlayerEvent::EndOfFile { reason } => {
@@ -136,6 +169,7 @@ impl PlaybackState {
             PlayerEvent::Shutdown => {
                 *self = Self {
                     volume: self.volume,
+                    muted: self.muted,
                     pause_requested: self.pause_requested,
                     ..Self::default()
                 };
@@ -314,11 +348,14 @@ mod tests {
     fn shutdown_resets_but_keeps_volume() {
         let mut s = loaded();
         s.apply(&PlayerEvent::Volume(30));
+        s.apply(&PlayerEvent::Muted(true));
+        assert!(s.muted);
         s.apply(&PlayerEvent::Shutdown);
         assert_eq!(
             s,
             PlaybackState {
                 volume: 30,
+                muted: true,
                 ..PlaybackState::default()
             }
         );

@@ -168,15 +168,19 @@ Item {
             RowLayout {
                 spacing: 8
 
-                Icon {
-                    name: osd.player.volume === 0 ? "volume-x" : (osd.player.volume < 50 ? "volume-1" : "volume-2")
-                    size: Theme.iconOsd
-                    color: Theme.fgMuted
+                // Clic: silencio. En silencio, icono tachado y botón activo.
+                OsdButton {
+                    icon: osd.player.muted || osd.player.volume === 0 ? "volume-x"
+                        : (osd.player.volume < 50 ? "volume-1" : "volume-2")
+                    active: osd.player.muted
+                    activeColor: Theme.tertiary
+                    onClicked: { osd.player.toggleMute(); osd.poke(); }
                 }
                 OsdSlider {
                     id: volumeBar
                     Layout.preferredWidth: 96
                     fill: Theme.fgMuted
+                    opacity: osd.player.muted ? 0.35 : 1
                     from: 0
                     to: 100
                     stepSize: 1
@@ -191,6 +195,7 @@ Item {
                     horizontalAlignment: Text.AlignRight
                     text: osd.player.volume
                     color: Theme.fgMuted
+                    opacity: osd.player.muted ? 0.35 : 1
                     font.pixelSize: Theme.fontSmall + 1
                 }
 

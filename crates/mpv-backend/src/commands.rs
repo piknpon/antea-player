@@ -45,6 +45,8 @@ pub(crate) fn translate(cmd: &PlayerCommand) -> MpvOp {
             command([b"seek", format!("{delta:.3}").as_bytes(), b"relative"])
         }
         PlayerCommand::SetVolume(volume) => set("volume", &volume.to_string()),
+        PlayerCommand::SetMute(muted) => set("mute", if *muted { "yes" } else { "no" }),
+        PlayerCommand::ToggleMute => command([b"cycle".as_slice(), b"mute"]),
         PlayerCommand::SelectTrack { kind, id } => {
             let property = match kind {
                 TrackKind::Video => "vid",
@@ -216,6 +218,9 @@ mod tests {
                 cmd(&["seek", "-10.000", "relative"]),
             ),
             (C::SetVolume(30), set("volume", "30")),
+            (C::SetMute(true), set("mute", "yes")),
+            (C::SetMute(false), set("mute", "no")),
+            (C::ToggleMute, command([b"cycle".as_slice(), b"mute"])),
             (
                 C::SelectTrack {
                     kind: TrackKind::Audio,

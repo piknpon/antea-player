@@ -11,6 +11,7 @@ pub enum Input {
     CycleAudio,
     CycleSub,
     Volume(i32),
+    ToggleMute,
     Quit,
     Help,
 }
@@ -19,7 +20,7 @@ pub enum Input {
 pub const SEEK_STEP: f64 = 10.0;
 
 pub const HELP: &str = "órdenes: p pausa · +/- ±10 s · n/b siguiente/anterior · \
-a/s pista audio/sub · v <0-100> volumen · q salir";
+a/s pista audio/sub · v <0-100> volumen · m silencio · q salir";
 
 /// Interpreta una línea; `Ok(None)` para líneas vacías.
 pub fn parse(line: &str) -> Result<Option<Input>, String> {
@@ -37,6 +38,7 @@ pub fn parse(line: &str) -> Result<Option<Input>, String> {
         ("b", "") => Input::Prev,
         ("a", "") => Input::CycleAudio,
         ("s", "") => Input::CycleSub,
+        ("m", "") => Input::ToggleMute,
         ("q", "") => Input::Quit,
         ("h" | "?", "") => Input::Help,
         ("v", value) => match value.parse::<i32>() {
@@ -64,6 +66,7 @@ mod tests {
             ("s", Input::CycleSub),
             ("v 30", Input::Volume(30)),
             ("v   0", Input::Volume(0)),
+            ("m", Input::ToggleMute),
             ("q", Input::Quit),
             ("?", Input::Help),
         ];

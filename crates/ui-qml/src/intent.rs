@@ -25,6 +25,7 @@ pub enum UiIntent {
     /// Desplazamiento en segundos.
     SeekRelative(f64),
     SetVolume(i32),
+    ToggleMute,
     Next,
     Prev,
     Jump(usize),
@@ -91,6 +92,7 @@ async fn execute(
         )),
         UiIntent::SeekRelative(delta) => PlayerCommand::Seek(SeekTarget::Relative(delta)),
         UiIntent::SetVolume(v) => PlayerCommand::set_volume(v),
+        UiIntent::ToggleMute => PlayerCommand::ToggleMute,
         UiIntent::SelectTrack { kind, id } => PlayerCommand::SelectTrack { kind, id },
         UiIntent::CycleTrack(kind) => {
             let state = antea_core::model::PlaybackState {

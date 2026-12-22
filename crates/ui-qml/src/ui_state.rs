@@ -18,6 +18,7 @@ pub struct UiState {
     pub duration: f64,
     pub paused: bool,
     pub volume: i32,
+    pub muted: bool,
     pub title: String,
     pub hwdec: String,
     pub status: i32,
@@ -30,6 +31,7 @@ impl UiState {
             duration: s.duration.map_or(0.0, |d| d.as_secs_f64()),
             paused: s.status == Status::Paused,
             volume: i32::from(s.volume),
+            muted: s.muted,
             title: s
                 .path
                 .clone()
@@ -60,6 +62,7 @@ pub struct UiDiff {
     pub duration: Option<f64>,
     pub paused: Option<bool>,
     pub volume: Option<i32>,
+    pub muted: Option<bool>,
     pub title: Option<String>,
     pub hwdec: Option<String>,
     pub status: Option<i32>,
@@ -89,6 +92,7 @@ impl UiSync {
             duration: (next.duration != self.sent.duration).then_some(next.duration),
             paused: (next.paused != self.sent.paused).then_some(next.paused),
             volume: (next.volume != self.sent.volume).then_some(next.volume),
+            muted: (next.muted != self.sent.muted).then_some(next.muted),
             title: (next.title != self.sent.title).then(|| next.title.clone()),
             hwdec: (next.hwdec != self.sent.hwdec).then(|| next.hwdec.clone()),
             status: (next.status != self.sent.status).then_some(next.status),
@@ -148,6 +152,9 @@ impl UiSync {
         }
         if let Some(v) = diff.volume {
             s.volume = v;
+        }
+        if let Some(v) = diff.muted {
+            s.muted = v;
         }
         if let Some(v) = &diff.title {
             s.title.clone_from(v);

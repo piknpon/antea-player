@@ -12,7 +12,7 @@ use tokio::sync::{mpsc, watch, Notify};
 use tokio_util::sync::CancellationToken;
 
 use crate::config::Config;
-use crate::model::{MediaItem, PlayerCommand, PlayerEvent};
+use crate::model::{MediaItem, PlayerCommand, PlayerEvent, SessionPrefs};
 use crate::ports::{
     BoxFuture, ConfigStore, MediaLibraryStore, PlaybackEngine, DEFAULT_EVENT_CAPACITY,
 };
@@ -143,6 +143,8 @@ pub enum LibraryOp {
     SaveResume(ResumePoint),
     /// `clear_resume(key)`.
     ClearResume(ResumeKey),
+    /// `save_session(prefs)`.
+    SaveSession(SessionPrefs),
 }
 
 /// Biblioteca en memoria con lotes de tamaño y retardo configurables.
@@ -152,6 +154,7 @@ pub struct InMemoryLibrary {
     batch_delay: Option<Duration>,
     resume_delay: Option<Duration>,
     resume: Mutex<HashMap<ResumeKey, ResumePoint>>,
+    session: Mutex<Option<SessionPrefs>>,
     ops: Mutex<Vec<LibraryOp>>,
 }
 
@@ -170,6 +173,7 @@ impl InMemoryLibrary {
             batch_delay: None,
             resume_delay: None,
             resume: Mutex::new(HashMap::new()),
+            session: Mutex::new(None),
             ops: Mutex::new(Vec::new()),
         }
     }
@@ -227,6 +231,17 @@ impl InMemoryLibrary {
     /// Punto guardado actualmente para una ruta.
     pub fn resume_for(&self, path: &Path) -> Option<ResumePoint> {
         lock(&self.resume).get(&ResumeKey::from_path(path)).cloned()
+    }
+
+    /// Preferencias de sesión guardadas de antemano.
+    pub fn with_session(self, prefs: SessionPrefs) -> Self {
+        *lock(&self.session) = Some(prefs);
+        self
+    }
+
+    /// Preferencias de sesión guardadas (la última).
+    pub fn session(&self) -> Option<SessionPrefs> {
+        *lock(&self.session)
     }
 
     fn count(&self, pred: impl Fn(&LibraryOp) -> bool) -> usize {
@@ -298,6 +313,18 @@ impl MediaLibraryStore for InMemoryLibrary {
         Box::pin(async move {
             self.record(LibraryOp::ClearResume(key.clone()));
             lock(&self.resume).remove(&key);
+            Ok(())
+        })
+    }
+
+    fn load_session(&self) -> BoxFuture<'_, Result<Option<SessionPrefs>>> {
+        Box::pin(async move { Ok(*lock(&self.session)) })
+    }
+
+    fn save_session(&self, prefs: SessionPrefs) -> BoxFuture<'_, Result<()>> {
+        Box::pin(async move {
+            self.record(LibraryOp::SaveSession(prefs));
+            *lock(&self.session) = Some(prefs);
             Ok(())
         })
     }

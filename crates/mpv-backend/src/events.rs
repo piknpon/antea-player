@@ -31,10 +31,11 @@ enum Observed {
     TrackList,
     HwdecCurrent,
     EofReached,
+    Mute,
 }
 
 impl Observed {
-    const ALL: [Self; 7] = [
+    const ALL: [Self; 8] = [
         Self::TimePos,
         Self::Duration,
         Self::Pause,
@@ -42,6 +43,7 @@ impl Observed {
         Self::TrackList,
         Self::HwdecCurrent,
         Self::EofReached,
+        Self::Mute,
     ];
 
     fn name(self) -> &'static str {
@@ -53,13 +55,14 @@ impl Observed {
             Self::TrackList => "track-list",
             Self::HwdecCurrent => "hwdec-current",
             Self::EofReached => "eof-reached",
+            Self::Mute => "mute",
         }
     }
 
     fn format(self) -> sys::mpv_format {
         match self {
             Self::TimePos | Self::Duration | Self::Volume => sys::MPV_FORMAT_DOUBLE,
-            Self::Pause | Self::EofReached => sys::MPV_FORMAT_FLAG,
+            Self::Pause | Self::EofReached | Self::Mute => sys::MPV_FORMAT_FLAG,
             Self::TrackList => sys::MPV_FORMAT_NODE,
             Self::HwdecCurrent => sys::MPV_FORMAT_STRING,
         }
@@ -303,6 +306,11 @@ fn property_change(id: u64, prop: &sys::mpv_event_property) -> Option<PlayerEven
             // SAFETY: formato FLAG solicitado y `data` no nulo → `*const c_int`.
             let flag = unsafe { *prop.data.cast::<c_int>() };
             Some(PlayerEvent::Paused(flag != 0))
+        }
+        Observed::Mute if available => {
+            // SAFETY: formato FLAG solicitado y `data` no nulo → `*const c_int`.
+            let flag = unsafe { *prop.data.cast::<c_int>() };
+            Some(PlayerEvent::Muted(flag != 0))
         }
         Observed::HwdecCurrent => {
             let value = if available {

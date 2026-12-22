@@ -20,6 +20,7 @@ pub mod qobject {
         #[qproperty(f64, duration, READ, NOTIFY)]
         #[qproperty(bool, paused, READ, NOTIFY)]
         #[qproperty(i32, volume, READ, NOTIFY)]
+        #[qproperty(bool, muted, READ, NOTIFY)]
         #[qproperty(QString, title, READ, NOTIFY)]
         #[qproperty(QString, hwdec, READ, NOTIFY)]
         #[qproperty(i32, status, READ, NOTIFY)]
@@ -37,6 +38,9 @@ pub mod qobject {
         fn seek_relative(self: &PlayerController, delta: f64);
         #[qinvokable]
         fn set_volume(self: &PlayerController, volume: i32);
+        /// Alterna el silencio.
+        #[qinvokable]
+        fn toggle_mute(self: &PlayerController);
         #[qinvokable]
         fn next(self: &PlayerController);
         #[qinvokable]
@@ -91,6 +95,7 @@ pub struct PlayerControllerRust {
     duration: f64,
     paused: bool,
     volume: i32,
+    muted: bool,
     title: QString,
     hwdec: QString,
     status: i32,
@@ -103,6 +108,7 @@ impl Default for PlayerControllerRust {
             duration: 0.0,
             paused: false,
             volume: 100,
+            muted: false,
             title: QString::default(),
             hwdec: QString::default(),
             status: 0,
@@ -146,6 +152,7 @@ impl qobject::PlayerController {
         }
         set!(paused, paused_changed);
         set!(volume, volume_changed);
+        set!(muted, muted_changed);
         set!(status, status_changed);
         if let Some(title) = diff.title.as_deref() {
             self.as_mut().rust_mut().title = QString::from(title);
@@ -187,6 +194,10 @@ impl qobject::PlayerController {
 
     pub fn set_volume(&self, volume: i32) {
         self.send(UiIntent::SetVolume(volume));
+    }
+
+    pub fn toggle_mute(&self) {
+        self.send(UiIntent::ToggleMute);
     }
 
     pub fn next(&self) {
