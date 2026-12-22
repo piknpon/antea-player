@@ -53,6 +53,25 @@ impl MpvHandle {
         check(code, || "mpv_initialize".to_owned())
     }
 
+    /// Lee una propiedad como texto. **Bloqueante:** solo para el hilo de
+    /// eventos, la construcción del motor y tests; nunca desde el hilo de UI.
+    pub(crate) fn get_property_string(&self, name: &str) -> Option<String> {
+        let c_name = cstring(name).ok()?;
+        // SAFETY: handle válido y `c_name` terminada en NUL durante la llamada;
+        // devuelve NULL o una cadena reservada por libmpv que liberamos abajo.
+        let raw = unsafe { sys::mpv_get_property_string(self.as_ptr(), c_name.as_ptr()) };
+        if raw.is_null() {
+            return None;
+        }
+        // SAFETY: `raw` no es NULL y apunta a una cadena C válida de libmpv.
+        let value = unsafe { CStr::from_ptr(raw) }
+            .to_string_lossy()
+            .into_owned();
+        // SAFETY: `raw` lo reservó libmpv y no se usa después de liberarlo.
+        unsafe { sys::mpv_free(raw.cast()) };
+        Some(value)
+    }
+
     /// Puntero crudo para las llamadas FFI internas del crate. Nunca sale del
     /// crate ni sobrevive a `self`.
     pub(crate) fn as_ptr(&self) -> *mut sys::mpv_handle {
