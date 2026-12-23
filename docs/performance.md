@@ -20,7 +20,7 @@ XDG aislado (sin config ni resume del usuario) y con `--no-resume`.
 | Carga en la CLI headless (arranque → `FileLoaded`) | < 300 ms | 89 ms | ✅ |
 | Carpeta con 500 archivos frente a 1 (lazy loading, §3) | ± 10 % | CLI −3,4 % · GUI −1,4 % · hyperfine −0,6 % | ✅ |
 | Memoria de la GUI en reposo | < 150 MiB | PSS 115 MiB (VmRSS 201) | ✅ en PSS, ❌ en VmRSS |
-| Memoria de la GUI reproduciendo 1080p | < 150 MiB | PSS 147 MiB (VmRSS 234) | ✅ desde [T06-04](task/T06-04-memoria-gui.md) (antes 162 MiB); margen justo |
+| Memoria de la GUI reproduciendo 1080p | < 150 MiB | PSS 147 MiB (VmRSS 234) | ✅ desde T06-04 (antes 162 MiB); margen justo |
 | Memoria de la CLI headless reproduciendo 1080p | < 150 MiB | VmRSS 144 MiB (PSS 95) | ✅ |
 | Binario release | `lto = "thin"`, `codegen-units = 1`, `strip = true` | aplicados: GUI 4,7 MiB, CLI 3,3 MiB (v0.1.0) | ✅ |
 
@@ -92,7 +92,7 @@ Antes de T06-04 la GUI reproduciendo ocupaba 244,9 MiB de VmRSS, 161,9 MiB de PS
 y 96,3 MiB de memoria anónima. Sin el display nativo, mpv no podía usar la interop
 VA-API ↔ OpenGL y decodificaba con `vaapi-copy`: bajaba cada frame a la CPU y
 lo volvía a subir. Con `vaapi` directo los frames no salen de la GPU (§1), y
-además se ahorra memoria y CPU. Detalle en [T06-04](task/T06-04-memoria-gui.md).
+además se ahorra memoria y CPU.
 
 ### Binarios release
 

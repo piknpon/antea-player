@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Guardas automáticas de arquitectura (docs/base/antea-player.md §2, §3, §4).
+# Guardas automáticas de arquitectura (reglas §2, §3 y §4 de la arquitectura; ver docs/audit.md).
 #
 # Uso: ./scripts/check-arch.sh        (exit 0 si todo está en orden)
 #

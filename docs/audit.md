@@ -1,7 +1,8 @@
 # Auditoría de restricciones (T06-02)
 
-Fecha: 2026-12-22 · Commit base: `28a3024` (T06-01) · Spec: `docs/base/antea-player.md`.
-Revisada para v0.1.0 (T07-08), commit base `e12d57a`: ver la sección final.
+Fecha: 2026-12-22 · Estado auditado: tras T06-01 · Spec: la especificación de arquitectura del
+proyecto (§1 visión, §2 hexagonal, §3 hilos y recursos, §4 restricciones), resumida regla a regla
+en las tablas de abajo. Revisada para v0.1.0 (tras T07-07): ver la sección final.
 
 Cada regla del spec lleva sus pruebas: un comando o un `archivo:símbolo`.
 Si alguna se desvía, se indica la tarea que la recoge.
@@ -65,7 +66,7 @@ hechos en esta auditoría:
   `QAbstractListModel` con sus firmas de Qt; solo se llaman desde el hilo de
   Qt y cada `begin*` va con su `end*`.
 - `handle.rs`: `setlocale(LC_NUMERIC, "C")`, documentado al añadirlo
-  (commit `9f5eeaa`).
+  (commit «mpv-backend: LC_NUMERIC=C al crear cada handle»).
 
 ## §3 Hilos, concurrencia y recursos
 
@@ -100,7 +101,7 @@ interfaz. Es inicialización, no las llamadas a `mpv_command` o
 
 | Desvío | Tarea |
 |---|---|
-| ~~Memoria de la GUI reproduciendo 1080p: PSS 162 MiB, por encima del presupuesto de 150 MiB~~: resuelto, PSS 144 MiB (causa: `vaapi-copy` por falta del display nativo) | [T06-04](task/T06-04-memoria-gui.md) ✅ |
+| ~~Memoria de la GUI reproduciendo 1080p: PSS 162 MiB, por encima del presupuesto de 150 MiB~~: resuelto, PSS 144 MiB (causa: `vaapi-copy` por falta del display nativo) | T06-04 ✅ |
 | ~~`strip = true` aún no está en `[profile.release]`~~: resuelto en T06-03 | T06-03 ✅ |
 
 No hay desvíos abiertos en §2, §3 ni §4.
@@ -119,6 +120,6 @@ Cambios desde T06-02 que tocan reglas del spec, y su estado:
 | Traducción (T07-05) | §2.4 QML puro | las etiquetas se componen en QML; Rust solo expone datos (roles de `TrackListModel`) | ✅ |
 | Miniaturas de 10 bits (T07-07) | §4 caché con tope | siguen en disco con el tope LRU; solo cambia el filtro (`format=yuv420p`) | ✅ |
 
-Desvíos abiertos para después de v0.1.0 (P1 en `docs/task/README.md`): diálogo de archivos sin
+Desvíos abiertos para después de v0.1.0 (P1, detallados en `docs/qa-v0.1.md`): diálogo de archivos sin
 portal ni traducción de Qt, `sub-reload` en reposo y el salto único de memoria de una tanda de
 resistencia (`docs/qa-v0.1.md` §4–§6). Ninguno incumple §2–§4.

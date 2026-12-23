@@ -1,1 +1,13 @@
+# Compilación
 /target
+/result
+/result-*
+# Generado por la compilación (rutas locales del servidor de lenguaje QML)
+.qmlls.ini
+
+# Configuración local de Claude Code
+.claude/
+
+# Documentación interna (especificación y plan de tareas): no se publica
+/docs/base/
+/docs/task/

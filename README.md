@@ -1,8 +1,9 @@
 # antea-player
 
 Reproductor de video nativo y pequeño: `libmpv` decodifica en GPU y renderiza directo sobre
-QML (zero-copy). Especificación: [`docs/base/antea-player.md`](docs/base/antea-player.md) ·
-Plan de tareas: [`docs/task/README.md`](docs/task/README.md).
+QML (zero-copy). Reglas de arquitectura y su verificación: [`docs/audit.md`](docs/audit.md) ·
+rendimiento: [`docs/performance.md`](docs/performance.md) · QA: [`docs/qa-v0.1.md`](docs/qa-v0.1.md) ·
+cambios: [`CHANGELOG.md`](CHANGELOG.md).
 
 ## Estructura
 

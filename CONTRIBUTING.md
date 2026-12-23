@@ -6,8 +6,8 @@ Antes de abrir un PR:
 ./scripts/check-arch.sh && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace
 ```
 
-Un PR por tarea de [`docs/task/`](docs/task/README.md); marca la tarea con `[x]` en el índice
-dentro del mismo PR.
+Ramas: `main` es la versión estable (cada release lleva su etiqueta, p. ej. `v0.1.0`) y el trabajo
+se hace en `dev`. Un PR por tarea, contra `dev`.
 
 ## Convenciones
 
