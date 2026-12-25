@@ -3,7 +3,9 @@
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versiones según
 [SemVer](https://semver.org/lang/es/).
 
-## [Unreleased]
+## [0.2.0] — 2026-12-25
+
+Videos en línea con yt-dlp y playlists `.m3u8` (Fase 08).
 
 ### Videos en línea (yt-dlp)
 - Abrir URLs de YouTube y de los demás sitios que admite yt-dlp: por argumento, con `ctrl+u`

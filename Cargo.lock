@@ -63,7 +63,7 @@ dependencies = [
 
 [[package]]
 name = "antea-cli"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "antea-core",
  "antea-mpv-backend",
@@ -80,7 +80,7 @@ dependencies = [
 
 [[package]]
 name = "antea-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde",
  "thiserror 2.0.21",
@@ -92,7 +92,7 @@ dependencies = [
 
 [[package]]
 name = "antea-mpv-backend"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "antea-core",
  "bindgen",
@@ -106,7 +106,7 @@ dependencies = [
 
 [[package]]
 name = "antea-storage"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "antea-core",
  "notify",
@@ -122,7 +122,7 @@ dependencies = [
 
 [[package]]
 name = "antea-ui-qml"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "antea-core",
  "antea-mpv-backend",
@@ -144,7 +144,7 @@ dependencies = [
 
 [[package]]
 name = "antea-ytdl"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "antea-core",
  "serde",
