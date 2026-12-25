@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use antea_core::config::Config;
+use antea_core::config::{Config, YtdlSettings};
 
 use crate::handle::MpvHandle;
 use crate::Result;
@@ -37,13 +37,14 @@ pub(crate) struct MpvSettings {
 }
 
 impl MpvSettings {
-    /// Defaults obligatorios + `Config::effective_mpv_options()` encima,
-    /// salvo las opciones de la lista negra (se ignoran con `warn!`).
+    /// Defaults obligatorios + `[ytdl]` + `Config::effective_mpv_options()`
+    /// encima, salvo las opciones de la lista negra (se ignoran con `warn!`).
     pub(crate) fn new(config: &Config, mode: EngineMode) -> Self {
         let mut options: BTreeMap<String, String> = defaults(mode)
             .iter()
             .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
             .collect();
+        options.extend(ytdl_options(&config.ytdl));
         let mut ignored = Vec::new();
         for (name, value) in config.effective_mpv_options() {
             if is_blocked(mode, &name) {
@@ -105,6 +106,39 @@ impl MpvSettings {
     }
 }
 
+/// Opciones del `ytdl_hook` integrado de mpv (lo carga aunque
+/// `load-scripts=no`, que solo afecta a los scripts del usuario). Cada URL
+/// llega ya resuelta por `antea-ytdl`: mpv nunca expande playlists por su
+/// cuenta (`no-playlist`), la playlist la lleva el núcleo.
+fn ytdl_options(ytdl: &YtdlSettings) -> Vec<(String, String)> {
+    let mut options = vec![(
+        "ytdl".to_owned(),
+        if ytdl.enabled { "yes" } else { "no" }.to_owned(),
+    )];
+    if !ytdl.enabled {
+        return options;
+    }
+    options.push(("ytdl-raw-options".to_owned(), "no-playlist=".to_owned()));
+    let format = ytdl.format.trim();
+    if !format.is_empty() {
+        options.push(("ytdl-format".to_owned(), format.to_owned()));
+    }
+    if let Some(path) = &ytdl.path {
+        // `script-opts` es una lista `clave=valor` separada por comas.
+        match path.to_str().filter(|p| !p.contains(',')) {
+            Some(path) => options.push((
+                "script-opts".to_owned(),
+                format!("ytdl_hook-ytdl_path={path}"),
+            )),
+            None => tracing::warn!(
+                path = %path.display(),
+                "ruta de yt-dlp no admitida por mpv (no UTF-8 o con comas); se usa la del PATH"
+            ),
+        }
+    }
+    options
+}
+
 fn is_blocked(mode: EngineMode, name: &str) -> bool {
     ALWAYS_BLOCKED.contains(&name) || (mode == EngineMode::Gui && GUI_BLOCKED.contains(&name))
 }
@@ -118,7 +152,6 @@ fn defaults(mode: EngineMode) -> Vec<(&'static str, &'static str)> {
         // No leer mpv.conf ni scripts del usuario salvo que se pida.
         ("config", "no"),
         ("load-scripts", "no"),
-        ("ytdl", "no"),
         ("input-default-bindings", "no"),
         ("input-terminal", "no"),
         ("terminal", "no"),
@@ -193,6 +226,64 @@ mod tests {
 
         let runtime = gui.runtime_options(&user.mpv_options);
         assert_eq!(runtime, vec![("volume".to_owned(), "50".to_owned())]);
+    }
+
+    #[test]
+    fn ytdl_follows_its_section() {
+        let s = MpvSettings::new(&Config::default(), EngineMode::Gui);
+        let o = s.options();
+        assert_eq!(o["ytdl"], "yes");
+        assert_eq!(o["ytdl-format"], antea_core::config::DEFAULT_YTDL_FORMAT);
+        assert_eq!(o["ytdl-raw-options"], "no-playlist=");
+        assert!(!o.contains_key("script-opts"), "yt-dlp del PATH");
+
+        let mut config = Config::default();
+        config.ytdl.path = Some("/opt/yt-dlp/bin/yt-dlp".into());
+        config.ytdl.format = "best".into();
+        let s = MpvSettings::new(&config, EngineMode::Headless);
+        assert_eq!(
+            s.options()["script-opts"],
+            "ytdl_hook-ytdl_path=/opt/yt-dlp/bin/yt-dlp"
+        );
+        assert_eq!(s.options()["ytdl-format"], "best");
+
+        config.ytdl.path = Some("/raro,con/comas".into());
+        let s = MpvSettings::new(&config, EngineMode::Headless);
+        assert!(!s.options().contains_key("script-opts"));
+
+        config.ytdl.enabled = false;
+        let s = MpvSettings::new(&config, EngineMode::Headless);
+        assert_eq!(s.options()["ytdl"], "no");
+        assert!(!s.options().contains_key("ytdl-format"));
+    }
+
+    #[test]
+    fn user_mpv_options_override_ytdl() {
+        let s = MpvSettings::new(
+            &config(&[("ytdl-format", "worst"), ("ytdl", "no")]),
+            EngineMode::Headless,
+        );
+        assert_eq!(s.options()["ytdl-format"], "worst");
+        assert_eq!(s.options()["ytdl"], "no");
+    }
+
+    #[test]
+    fn ytdl_options_are_valid_for_libmpv() {
+        let mut config = Config::default();
+        config.ytdl.path = Some("/opt/yt-dlp".into());
+        let s = MpvSettings::new(&config, EngineMode::Headless);
+        let handle = MpvHandle::new().unwrap();
+        s.apply(&handle).unwrap();
+        handle.initialize().unwrap();
+        assert_eq!(handle.get_property_string("ytdl").as_deref(), Some("yes"));
+        assert_eq!(
+            handle.get_property_string("ytdl-format").as_deref(),
+            Some(antea_core::config::DEFAULT_YTDL_FORMAT)
+        );
+        assert_eq!(
+            handle.get_property_string("script-opts").as_deref(),
+            Some("ytdl_hook-ytdl_path=/opt/yt-dlp")
+        );
     }
 
     #[test]
