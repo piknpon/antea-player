@@ -37,8 +37,9 @@ vd-lavc-threads = "2"
 # Atajos de teclado: tecla → acción. Teclas con nombres de Qt ("Space", "Left",
 # "PgUp", "F11", "Ctrl+O", letras…). Si defines esta tabla, reemplaza todos los
 # atajos por defecto. Acciones: play-pause, seek-forward, seek-backward,
-# volume-up, volume-down, toggle-fullscreen, next-item, prev-item, quit y
-# { next-track = "audio" | "sub" | "video" }.
+# volume-up, volume-down, toggle-mute, toggle-fullscreen, next-item, prev-item,
+# quit, { next-track = "audio" | "sub" | "video" } y, solo en la GUI,
+# toggle-playlist, show-tracks, open-url, save-playlist y toggle-library.
 [keybindings]
 "Space" = "play-pause"
 "Right" = "seek-forward"
@@ -60,6 +61,10 @@ vd-lavc-threads = "2"
 # Solo GUI: lista de la carpeta y panel de pistas.
 "Tab" = "toggle-playlist"
 "t" = "show-tracks"
+# Solo GUI: abrir una URL, guardar la playlist actual y biblioteca de playlists.
+"Ctrl+U" = "open-url"
+"Ctrl+S" = "save-playlist"
+"b" = "toggle-library"
 
 # Punto de reproducción (resume).
 [resume]
@@ -74,3 +79,15 @@ save_interval_secs = 5
 # Topes de cachés auxiliares (en bytes).
 [cache]
 preview_max_bytes = 33554432 # 32 MiB
+
+# Videos en línea (YouTube y los demás sitios que admite yt-dlp). Al abrir una
+# URL, antea-player la resuelve con yt-dlp (título, duración y, si es una
+# playlist, sus entradas) y mpv la reproduce con el formato elegido.
+[ytdl]
+enabled = true
+# Ejecutable de yt-dlp; por defecto se busca en el PATH.
+# path = "/usr/bin/yt-dlp"
+# Selector de formato de yt-dlp (por defecto, hasta 1080p).
+format = "bestvideo[height<=?1080]+bestaudio/best"
+# Tiempo máximo para resolver una URL, en segundos.
+timeout_secs = 20

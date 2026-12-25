@@ -231,6 +231,7 @@ mod tests {
         let defaults = Config::default();
         assert_eq!(config.resume, defaults.resume);
         assert_eq!(config.cache, defaults.cache);
+        assert_eq!(config.ytdl, defaults.ytdl);
         assert_eq!(
             config.keybindings,
             canonical_keybindings(&defaults).unwrap()

@@ -153,6 +153,9 @@ pub fn action_name(action: Action) -> &'static str {
         Action::TogglePlaylist => "toggle-playlist",
         Action::ShowTracks => "show-tracks",
         Action::Quit => "quit",
+        Action::OpenUrl => "open-url",
+        Action::SavePlaylist => "save-playlist",
+        Action::ToggleLibrary => "toggle-library",
     }
 }
 

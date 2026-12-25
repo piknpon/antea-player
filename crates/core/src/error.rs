@@ -33,6 +33,15 @@ pub enum Error {
     /// La operación se canceló antes de completarse.
     #[error("operación cancelada")]
     Cancelled,
+    /// No hay herramienta para resolver URLs (p. ej. falta yt-dlp).
+    #[error("no se pueden abrir URLs: no hay resolvedor disponible (¿está instalado yt-dlp?)")]
+    ResolverUnavailable,
+    /// No se pudo resolver una URL (no soportada, privada, sin red…).
+    #[error("no se pudo resolver la URL: {0}")]
+    Resolve(String),
+    /// Playlist no válida (p. ej. un manifiesto HLS abierto como playlist).
+    #[error("playlist no válida: {0}")]
+    Playlist(String),
 }
 
 /// Resultado con el [`Error`] de dominio.

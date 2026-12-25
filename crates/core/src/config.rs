@@ -1,6 +1,7 @@
 //! Modelo de configuración (perfiles, atajos, opciones de `mpv`).
 
 use std::collections::BTreeMap;
+use std::path::PathBuf;
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
@@ -30,6 +31,8 @@ pub struct Config {
     pub cache: CacheSettings,
     /// Idioma de la interfaz gráfica (se aplica al arrancar).
     pub language: Language,
+    /// Videos en línea con yt-dlp.
+    pub ytdl: YtdlSettings,
 }
 
 /// Idioma de la interfaz. En TOML: `language = "auto"` (por defecto), `"es"` o `"en"`.
@@ -68,6 +71,7 @@ impl Default for Config {
             resume: ResumeSettings::default(),
             cache: CacheSettings::default(),
             language: Language::Auto,
+            ytdl: YtdlSettings::default(),
         }
     }
 }
@@ -158,6 +162,12 @@ pub enum Action {
     ShowTracks,
     /// Salir.
     Quit,
+    /// Abrir una URL (solo GUI).
+    OpenUrl,
+    /// Guardar la playlist actual en la biblioteca (solo GUI).
+    SavePlaylist,
+    /// Abrir o cerrar la biblioteca de playlists (solo GUI).
+    ToggleLibrary,
 }
 
 fn default_keybindings() -> BTreeMap<String, Action> {
@@ -181,6 +191,9 @@ fn default_keybindings() -> BTreeMap<String, Action> {
         ("J", Action::VolumeDown),
         ("Tab", Action::TogglePlaylist),
         ("T", Action::ShowTracks),
+        ("Ctrl+U", Action::OpenUrl),
+        ("Ctrl+S", Action::SavePlaylist),
+        ("B", Action::ToggleLibrary),
     ]
     .into_iter()
     .map(|(k, a)| (k.to_owned(), a))
@@ -306,6 +319,50 @@ impl ResumeSettings {
     }
 }
 
+/// Videos en línea (yt-dlp). En TOML:
+///
+/// ```toml
+/// [ytdl]
+/// enabled = true
+/// path = "/usr/bin/yt-dlp"   # opcional; por defecto se busca en el PATH
+/// format = "bestvideo[height<=?1080]+bestaudio/best"
+/// timeout_secs = 20
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct YtdlSettings {
+    /// Permitir abrir URLs con yt-dlp.
+    pub enabled: bool,
+    /// Ejecutable de yt-dlp; `None` lo busca en el `PATH`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub path: Option<PathBuf>,
+    /// Selector de formato de yt-dlp (lo aplica mpv al reproducir).
+    pub format: String,
+    /// Tiempo máximo (s) para resolver una URL.
+    pub timeout_secs: u64,
+}
+
+/// Selector de formato por defecto: hasta 1080p.
+pub const DEFAULT_YTDL_FORMAT: &str = "bestvideo[height<=?1080]+bestaudio/best";
+
+impl Default for YtdlSettings {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            path: None,
+            format: DEFAULT_YTDL_FORMAT.to_owned(),
+            timeout_secs: 20,
+        }
+    }
+}
+
+impl YtdlSettings {
+    /// Tiempo máximo para resolver una URL (mínimo 1 s).
+    pub fn timeout(&self) -> Duration {
+        Duration::from_secs(self.timeout_secs.max(1))
+    }
+}
+
 /// Topes de memoria de cachés auxiliares (§4).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -369,6 +426,25 @@ mod tests {
         let text = toml::to_string(&config).expect("serializa");
         let back: Config = toml::from_str(&text).expect("deserializa");
         assert_eq!(back, config);
+    }
+
+    #[test]
+    fn partial_ytdl_section_keeps_defaults() {
+        let config: Config = toml::from_str("[ytdl]\npath = \"/opt/yt-dlp\"\n").unwrap();
+        assert_eq!(
+            config.ytdl,
+            YtdlSettings {
+                path: Some("/opt/yt-dlp".into()),
+                ..YtdlSettings::default()
+            }
+        );
+        assert!(config.ytdl.enabled);
+        assert_eq!(config.ytdl.format, DEFAULT_YTDL_FORMAT);
+        assert_eq!(config.ytdl.timeout(), Duration::from_secs(20));
+
+        let config: Config = toml::from_str("[ytdl]\nenabled = false\ntimeout_secs = 0").unwrap();
+        assert!(!config.ytdl.enabled);
+        assert_eq!(config.ytdl.timeout(), Duration::from_secs(1), "mínimo 1 s");
     }
 
     #[test]

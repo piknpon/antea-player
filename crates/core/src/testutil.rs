@@ -2,7 +2,7 @@
 //!
 //! Permiten probar los casos de uso sin `libmpv` ni disco.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
@@ -12,9 +12,11 @@ use tokio::sync::{mpsc, watch, Notify};
 use tokio_util::sync::CancellationToken;
 
 use crate::config::Config;
+use crate::m3u::M3u;
 use crate::model::{MediaItem, PlayerCommand, PlayerEvent, SessionPrefs};
 use crate::ports::{
-    BoxFuture, ConfigStore, MediaLibraryStore, PlaybackEngine, DEFAULT_EVENT_CAPACITY,
+    BoxFuture, ConfigStore, MediaLibraryStore, MediaResolver, PlaybackEngine, PlaylistStore,
+    PlaylistSummary, Resolved, StoredPlaylist, DEFAULT_EVENT_CAPACITY,
 };
 use crate::resume::{ResumeKey, ResumePoint};
 use crate::sync::lock;
@@ -374,6 +376,187 @@ impl ConfigStore for StaticConfig {
 
 // ---------------------------------------------------------------------------
 
+// ---------------------------------------------------------------------------
+
+/// Resolvedor falso: respuestas programadas por URL, con retardo opcional.
+/// Sin respuesta programada devuelve [`Error::Resolve`].
+#[derive(Default)]
+pub struct FakeResolver {
+    responses: Mutex<HashMap<String, Result<Resolved>>>,
+    delay: Option<Duration>,
+    calls: Mutex<Vec<String>>,
+}
+
+impl FakeResolver {
+    /// Resolvedor sin respuestas.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Programa la respuesta de `url`.
+    pub fn with(self, url: &str, response: Result<Resolved>) -> Self {
+        lock(&self.responses).insert(url.to_owned(), response);
+        self
+    }
+
+    /// Retarda cada respuesta (con el reloj de tokio: admite `pause`).
+    pub fn with_delay(mut self, delay: Duration) -> Self {
+        self.delay = Some(delay);
+        self
+    }
+
+    /// URLs pedidas, en orden.
+    pub fn calls(&self) -> Vec<String> {
+        lock(&self.calls).clone()
+    }
+}
+
+impl MediaResolver for FakeResolver {
+    fn resolve(&self, url: String, cancel: CancellationToken) -> BoxFuture<'_, Result<Resolved>> {
+        Box::pin(async move {
+            lock(&self.calls).push(url.clone());
+            if let Some(delay) = self.delay {
+                tokio::select! {
+                    biased;
+                    () = cancel.cancelled() => return Err(Error::Cancelled),
+                    () = tokio::time::sleep(delay) => {}
+                }
+            }
+            if cancel.is_cancelled() {
+                return Err(Error::Cancelled);
+            }
+            lock(&self.responses)
+                .get(&url)
+                .cloned()
+                .unwrap_or_else(|| Err(Error::Resolve(format!("sin respuesta para {url}"))))
+        })
+    }
+}
+
+// ---------------------------------------------------------------------------
+
+/// Biblioteca de playlists en memoria. Las de la biblioteca viven bajo
+/// `/biblioteca/<nombre>.m3u8`; los archivos sueltos se indexan por ruta.
+#[derive(Default)]
+pub struct InMemoryPlaylists {
+    lists: Mutex<BTreeMap<String, Vec<MediaItem>>>,
+    files: Mutex<HashMap<PathBuf, M3u>>,
+}
+
+impl InMemoryPlaylists {
+    /// Directorio ficticio de la biblioteca.
+    pub const DIR: &'static str = "/biblioteca";
+
+    /// Biblioteca vacía.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Añade una playlist a la biblioteca.
+    pub fn with_playlist(self, name: &str, items: Vec<MediaItem>) -> Self {
+        lock(&self.lists).insert(name.to_owned(), items);
+        self
+    }
+
+    /// Añade un archivo suelto.
+    pub fn with_file(self, path: impl Into<PathBuf>, content: M3u) -> Self {
+        lock(&self.files).insert(path.into(), content);
+        self
+    }
+
+    /// Entradas de una playlist de la biblioteca.
+    pub fn playlist(&self, name: &str) -> Option<Vec<MediaItem>> {
+        lock(&self.lists).get(name).cloned()
+    }
+
+    /// Contenido de un archivo suelto.
+    pub fn file(&self, path: &Path) -> Option<M3u> {
+        lock(&self.files).get(path).cloned()
+    }
+
+    fn summary(name: &str) -> PlaylistSummary {
+        PlaylistSummary {
+            name: name.to_owned(),
+            path: Path::new(Self::DIR).join(format!("{name}.m3u8")),
+        }
+    }
+
+    fn check_name(name: &str) -> Result<()> {
+        if name.trim().is_empty() || name.contains('/') {
+            return Err(Error::InvalidInput(format!(
+                "nombre de playlist no válido: {name:?}"
+            )));
+        }
+        Ok(())
+    }
+}
+
+impl PlaylistStore for InMemoryPlaylists {
+    fn list(&self) -> BoxFuture<'_, Result<Vec<PlaylistSummary>>> {
+        Box::pin(async move { Ok(lock(&self.lists).keys().map(|n| Self::summary(n)).collect()) })
+    }
+
+    fn load(&self, name: String) -> BoxFuture<'_, Result<StoredPlaylist>> {
+        Box::pin(async move {
+            let items = lock(&self.lists)
+                .get(&name)
+                .cloned()
+                .ok_or_else(|| Error::NotFound(format!("playlist {name}")))?;
+            Ok(StoredPlaylist {
+                summary: Self::summary(&name),
+                items,
+            })
+        })
+    }
+
+    fn save(&self, name: String, items: Vec<MediaItem>) -> BoxFuture<'_, Result<PlaylistSummary>> {
+        Box::pin(async move {
+            Self::check_name(&name)?;
+            lock(&self.lists).insert(name.clone(), items);
+            Ok(Self::summary(&name))
+        })
+    }
+
+    fn rename(&self, from: String, to: String) -> BoxFuture<'_, Result<PlaylistSummary>> {
+        Box::pin(async move {
+            Self::check_name(&to)?;
+            let mut lists = lock(&self.lists);
+            if lists.contains_key(&to) {
+                return Err(Error::InvalidInput(format!("ya existe la playlist {to}")));
+            }
+            let items = lists
+                .remove(&from)
+                .ok_or_else(|| Error::NotFound(format!("playlist {from}")))?;
+            lists.insert(to.clone(), items);
+            Ok(Self::summary(&to))
+        })
+    }
+
+    fn delete(&self, name: String) -> BoxFuture<'_, Result<()>> {
+        Box::pin(async move {
+            lock(&self.lists)
+                .remove(&name)
+                .map(drop)
+                .ok_or_else(|| Error::NotFound(format!("playlist {name}")))
+        })
+    }
+
+    fn load_file(&self, path: PathBuf) -> BoxFuture<'_, Result<M3u>> {
+        Box::pin(async move {
+            lock(&self.files)
+                .get(&path)
+                .cloned()
+                .ok_or_else(|| Error::NotFound(path.display().to_string()))
+        })
+    }
+
+    fn save_file(&self, path: PathBuf, items: Vec<MediaItem>) -> BoxFuture<'_, Result<()>> {
+        Box::pin(async move {
+            lock(&self.files).insert(path, M3u::Playlist(items));
+            Ok(())
+        })
+    }
+}
 #[cfg(test)]
 mod tests {
     use std::sync::Arc;
@@ -385,6 +568,82 @@ mod tests {
         let _engine: Arc<dyn PlaybackEngine> = Arc::new(FakeEngine::new());
         let _library: Arc<dyn MediaLibraryStore> = Arc::new(InMemoryLibrary::new());
         let _config: Arc<dyn ConfigStore> = Arc::new(StaticConfig::default());
+        let _resolver: Arc<dyn MediaResolver> = Arc::new(FakeResolver::new());
+        let _playlists: Arc<dyn PlaylistStore> = Arc::new(InMemoryPlaylists::new());
+    }
+
+    #[tokio::test]
+    async fn no_resolver_is_unavailable() {
+        let resolver: Arc<dyn MediaResolver> = Arc::new(crate::ports::NoResolver);
+        let res = resolver
+            .resolve("https://youtu.be/x".into(), CancellationToken::new())
+            .await;
+        assert_eq!(res, Err(Error::ResolverUnavailable));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn fake_resolver_answers_records_and_cancels() {
+        let video = Resolved::Single(MediaItem::remote(
+            "https://youtu.be/x",
+            Some("X".into()),
+            None,
+        ));
+        let resolver = FakeResolver::new()
+            .with("https://youtu.be/x", Ok(video.clone()))
+            .with_delay(Duration::from_secs(1));
+        let ok = resolver.resolve("https://youtu.be/x".into(), CancellationToken::new());
+        assert_eq!(ok.await, Ok(video));
+        assert!(matches!(
+            resolver
+                .resolve("https://otra".into(), CancellationToken::new())
+                .await,
+            Err(Error::Resolve(_))
+        ));
+
+        let cancel = CancellationToken::new();
+        let pending = resolver.resolve("https://youtu.be/x".into(), cancel.clone());
+        cancel.cancel();
+        assert_eq!(pending.await, Err(Error::Cancelled));
+        assert_eq!(
+            resolver.calls(),
+            ["https://youtu.be/x", "https://otra", "https://youtu.be/x"]
+        );
+    }
+
+    #[tokio::test]
+    async fn in_memory_playlists_roundtrip() {
+        let store = InMemoryPlaylists::new().with_file("/v/hls.m3u8", M3u::HlsStream);
+        let items = vec![MediaItem::from_path("/v/a.mkv")];
+        let saved = store.save("serie".into(), items.clone()).await.unwrap();
+        assert_eq!(saved.path, PathBuf::from("/biblioteca/serie.m3u8"));
+        assert_eq!(store.load("serie".into()).await.unwrap().items, items);
+        assert!(matches!(
+            store.save("a/b".into(), Vec::new()).await,
+            Err(Error::InvalidInput(_))
+        ));
+        store.rename("serie".into(), "otra".into()).await.unwrap();
+        assert_eq!(
+            store.list().await.unwrap(),
+            [InMemoryPlaylists::summary("otra")]
+        );
+        store.delete("otra".into()).await.unwrap();
+        assert!(matches!(
+            store.load("otra".into()).await,
+            Err(Error::NotFound(_))
+        ));
+
+        assert_eq!(
+            store.load_file("/v/hls.m3u8".into()).await,
+            Ok(M3u::HlsStream)
+        );
+        store
+            .save_file("/v/x.m3u8".into(), items.clone())
+            .await
+            .unwrap();
+        assert_eq!(
+            store.file(Path::new("/v/x.m3u8")),
+            Some(M3u::Playlist(items))
+        );
     }
 
     #[tokio::test]
