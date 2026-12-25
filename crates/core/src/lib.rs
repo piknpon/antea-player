@@ -8,6 +8,7 @@ pub mod cache;
 pub mod coalesce;
 pub mod config;
 pub mod error;
+pub mod m3u;
 pub mod model;
 pub mod natural;
 pub mod playlist;
