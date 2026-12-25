@@ -1,10 +1,14 @@
-//! Casos de uso: abrir con arranque instantáneo, navegación y *resume*.
+//! Casos de uso: abrir con arranque instantáneo, navegación y *resume*;
+//! abrir URLs y playlists `.m3u8`, biblioteca de playlists y edición
+//! (`sources`, `editing`).
 
+mod editing;
 mod resume_saver;
 mod session_prefs;
+mod sources;
 
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 use tokio::runtime::Handle;
@@ -16,7 +20,10 @@ use crate::model::{
     is_remote, EndReason, MediaItem, PlaybackState, PlayerCommand, PlayerEvent, SeekTarget,
 };
 use crate::playlist::{Playlist, RepeatMode};
-use crate::ports::{ConfigStore, MediaLibraryStore, PlaybackEngine, SCAN_BATCH_CAPACITY};
+use crate::ports::{
+    ConfigStore, MediaLibraryStore, MediaResolver, PlaybackEngine, PlaylistStore,
+    SCAN_BATCH_CAPACITY,
+};
 use crate::resume::{ResumeKey, ResumePoint, ResumePolicy};
 use crate::sync::lock;
 use crate::Result;
@@ -36,10 +43,15 @@ pub struct Ports {
     pub library: Arc<dyn MediaLibraryStore>,
     /// Configuración.
     pub config: Arc<dyn ConfigStore>,
+    /// Resolvedor de URLs (yt-dlp).
+    pub resolver: Arc<dyn MediaResolver>,
+    /// Playlists `.m3u8` (biblioteca y archivos sueltos).
+    pub playlists: Arc<dyn PlaylistStore>,
 }
 
 /// Resumen barato de la playlist para la UI; `version` cambia con cada
-/// modificación (la UI pide los ítems con [`PlayerService::with_playlist`]).
+/// modificación (la UI pide los ítems y el origen con
+/// [`PlayerService::with_playlist`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct PlaylistSnapshot {
     /// Contador de modificaciones.
@@ -64,13 +76,29 @@ pub struct ResumeApplied {
     pub position: Duration,
 }
 
+/// Por qué falló la apertura o la reproducción.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum FailureKind {
+    /// El motor no pudo reproducir el archivo o la URL.
+    #[default]
+    Playback,
+    /// No se pudo resolver la URL (no soportada, privada, sin red…).
+    Resolve,
+    /// La URL no se pudo reproducir y no hay resolvedor (falta yt-dlp).
+    ResolverMissing,
+    /// La playlist no se pudo leer o está vacía.
+    Playlist,
+}
+
 /// No se pudo reproducir un archivo (para avisar en la UI).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PlaybackFailure {
-    /// Archivo que falló.
+    /// Archivo, URL o playlist que falló.
     pub path: PathBuf,
-    /// Motivo que da el motor (p. ej. `unrecognized file format`); vacío si no lo dio.
+    /// Motivo (del motor, del resolvedor o de la playlist); vacío si no lo hay.
     pub message: String,
+    /// Tipo de fallo.
+    pub kind: FailureKind,
 }
 
 /// Flujos que produce [`PlayerService::start`].
@@ -100,6 +128,8 @@ struct Inner {
     playlist_tx: watch::Sender<PlaylistSnapshot>,
     resumed_tx: watch::Sender<Option<ResumeApplied>>,
     failure_tx: watch::Sender<Option<PlaybackFailure>>,
+    /// URL que se está resolviendo (ver [`PlayerService::subscribe_resolving`]).
+    resolving_tx: watch::Sender<Option<String>>,
     saver: Mutex<Option<SaverHandle>>,
     prefs: Mutex<Option<SessionHandle>>,
 }
@@ -112,6 +142,15 @@ struct Session {
     generation: u64,
     /// Escaneo de la carpeta del último `open`.
     scan: Option<CancellationToken>,
+    /// Apertura asíncrona en curso (resolver una URL, leer una playlist); un
+    /// `open` posterior la cancela.
+    pending: Option<CancellationToken>,
+    /// Aumenta cada vez que se reemplaza la playlist: las tareas que la
+    /// completan (metadatos de URLs añadidas) se descartan si cambió.
+    list_id: u64,
+    /// URL cargada sin resolver porque no había resolvedor: si falla, el
+    /// aviso lo explica ([`FailureKind::ResolverMissing`]).
+    unresolved: Option<PathBuf>,
     pending_resume: Option<PendingResume>,
     /// Ver [`PlaylistSnapshot::finished`].
     finished: bool,
@@ -130,6 +169,17 @@ impl Session {
             finished: self.finished,
         }
     }
+}
+
+/// Qué hace [`PlayerService::open`] con una ruta.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum OpenKind {
+    /// Cargar ya (archivo o URL que no necesita resolverse).
+    Media,
+    /// Resolver la URL y luego cargar.
+    Url,
+    /// Leer la playlist y cargar su primera entrada.
+    PlaylistFile,
 }
 
 /// *Resume* del archivo en carga: se aplica cuando se conocen a la vez el
@@ -154,6 +204,7 @@ impl PlayerService {
                 playlist_tx: watch::Sender::new(PlaylistSnapshot::default()),
                 resumed_tx: watch::Sender::new(None),
                 failure_tx: watch::Sender::new(None),
+                resolving_tx: watch::Sender::new(None),
                 saver: Mutex::new(None),
                 prefs: Mutex::new(None),
             }),
@@ -214,7 +265,23 @@ impl PlayerService {
         })
     }
 
-    /// Abre un archivo priorizando el primer frame:
+    /// Abre un archivo, una URL o una playlist (cancela cualquier apertura
+    /// asíncrona anterior que siga en curso):
+    ///
+    /// - **Archivo** (y URL que no necesita resolverse, p. ej. `av://`):
+    ///   arranque instantáneo, ver más abajo.
+    /// - **URL `http(s)`** con `[ytdl] enabled`: se resuelve en segundo plano
+    ///   (título, duración, playlist remota) y se carga al terminar; ver
+    ///   [`subscribe_resolving`](Self::subscribe_resolving). Sin resolvedor se
+    ///   carga tal cual.
+    /// - **`.m3u` / `.m3u8`**: se lee en segundo plano y se carga la primera
+    ///   entrada; un manifiesto HLS se reproduce como un único stream.
+    ///
+    /// Los fallos de las aperturas asíncronas se publican en
+    /// [`subscribe_failures`](Self::subscribe_failures); la playlist anterior
+    /// sigue intacta.
+    ///
+    /// Arranque instantáneo de un archivo:
     ///
     /// 1. Playlist de un solo ítem y `Load` al motor **antes** de cualquier E/S.
     /// 2. Consulta el *resume* en paralelo; el `Seek` se envía tras `FileLoaded`.
@@ -224,22 +291,31 @@ impl PlayerService {
     /// `path` debe ser absoluta y canónica (la resuelve el adaptador).
     pub fn open(&self, path: impl Into<PathBuf>) -> Result<()> {
         let path = path.into();
+        match self.inner.classify(&path) {
+            OpenKind::Media => self.open_media(path),
+            OpenKind::Url => {
+                self.inner.spawn_open(sources::OpenTarget::Url(path));
+                Ok(())
+            }
+            OpenKind::PlaylistFile => {
+                self.inner.spawn_open(sources::OpenTarget::File(path));
+                Ok(())
+            }
+        }
+    }
+
+    fn open_media(&self, path: PathBuf) -> Result<()> {
         let mut session = lock(&self.inner.session);
         self.inner.load_locked(&mut session, &path)?;
+        self.inner.cancel_pending(&mut session);
+        session.unresolved = None;
 
         let repeat = session.playlist.repeat();
         session.playlist = Playlist::with_current(MediaItem::from_path(path.clone()));
         session.playlist.set_repeat(repeat);
-        session.version += 1;
-        if let Some(previous) = session.scan.take() {
-            previous.cancel();
-        }
-        let scan = self.inner.cancel.child_token();
-        session.scan = Some(scan.clone());
-        let snapshot = session.snapshot();
-        drop(session);
-
-        self.inner.playlist_tx.send_replace(snapshot);
+        session.list_id += 1;
+        let scan = self.inner.restart_scan(&mut session);
+        self.inner.publish(session);
         // Las URL (`av://`, `http://`…) no tienen carpeta que escanear; una
         // `file://` sin convertir tampoco es una ruta absoluta.
         let local = !is_remote(&path) && path.is_absolute();
@@ -293,6 +369,12 @@ impl PlayerService {
     /// hasta el primero). Cada fallo notifica aunque se repita el mismo.
     pub fn subscribe_failures(&self) -> watch::Receiver<Option<PlaybackFailure>> {
         self.inner.failure_tx.subscribe()
+    }
+
+    /// URL que se está resolviendo antes de cargarla (`None` si ninguna), para
+    /// mostrar «Resolviendo…» en la UI.
+    pub fn subscribe_resolving(&self) -> watch::Receiver<Option<String>> {
+        self.inner.resolving_tx.subscribe()
     }
 
     /// Suscripción al resumen de la playlist.
@@ -456,17 +538,80 @@ impl Inner {
         }
     }
 
-    /// Publica el fallo del ítem actual con el último error del motor.
+    /// Publica el fallo del ítem actual con el último error del motor. Si era
+    /// una URL que se cargó sin resolver por falta de resolvedor, lo dice.
     fn report_failure(&self) {
         let mut session = lock(&self.session);
         let message = session.last_error.take().unwrap_or_default();
         let Some(path) = session.playlist.current().map(|item| item.path.clone()) else {
             return;
         };
+        let kind = if session.unresolved.as_ref() == Some(&path) {
+            FailureKind::ResolverMissing
+        } else {
+            FailureKind::Playback
+        };
         drop(session);
         tracing::warn!(path = %path.display(), %message, "no se pudo reproducir el archivo");
-        self.failure_tx
-            .send_replace(Some(PlaybackFailure { path, message }));
+        self.fail(path, message, kind);
+    }
+
+    fn fail(&self, path: PathBuf, message: String, kind: FailureKind) {
+        self.failure_tx.send_replace(Some(PlaybackFailure {
+            path,
+            message,
+            kind,
+        }));
+    }
+
+    /// Sube la versión de la playlist y publica su resumen (libera el candado).
+    fn publish(&self, mut session: MutexGuard<'_, Session>) {
+        session.version += 1;
+        let snapshot = session.snapshot();
+        drop(session);
+        self.playlist_tx.send_replace(snapshot);
+    }
+
+    /// Cancela el escaneo anterior y devuelve el token del nuevo.
+    fn restart_scan(&self, session: &mut Session) -> CancellationToken {
+        if let Some(previous) = session.scan.take() {
+            previous.cancel();
+        }
+        let scan = self.cancel.child_token();
+        session.scan = Some(scan.clone());
+        scan
+    }
+
+    /// Cancela la apertura asíncrona en curso, si la hay.
+    fn cancel_pending(&self, session: &mut Session) {
+        if let Some(pending) = session.pending.take() {
+            pending.cancel();
+            self.resolving_tx.send_replace(None);
+        }
+    }
+
+    /// Qué hace `open` con `path`.
+    fn classify(&self, path: &Path) -> OpenKind {
+        if is_remote(path) {
+            let web = path.to_str().is_some_and(|s| {
+                let lower = s.get(..8).unwrap_or(s).to_ascii_lowercase();
+                lower.starts_with("http://") || lower.starts_with("https://")
+            });
+            return if web && self.ports.config.current().ytdl.enabled {
+                OpenKind::Url
+            } else {
+                OpenKind::Media
+            };
+        }
+        let playlist = path
+            .extension()
+            .and_then(|e| e.to_str())
+            .is_some_and(|e| e.eq_ignore_ascii_case("m3u") || e.eq_ignore_ascii_case("m3u8"));
+        if playlist {
+            OpenKind::PlaylistFile
+        } else {
+            OpenKind::Media
+        }
     }
 
     fn try_apply_resume(&self, session: &mut Session) {

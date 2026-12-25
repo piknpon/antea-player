@@ -5,7 +5,12 @@ use tokio::runtime::Handle;
 
 use super::*;
 use crate::config::Config;
-use crate::testutil::{FakeEngine, InMemoryLibrary, LibraryOp, StaticConfig};
+use crate::m3u::M3u;
+use crate::playlist::PlaylistOrigin;
+use crate::ports::{NoResolver, Resolved};
+use crate::testutil::{
+    FakeEngine, FakeResolver, InMemoryLibrary, InMemoryPlaylists, LibraryOp, StaticConfig,
+};
 
 fn secs(s: u64) -> Duration {
     Duration::from_secs(s)
@@ -18,6 +23,7 @@ fn ms(n: u64) -> Duration {
 struct Fixture {
     engine: Arc<FakeEngine>,
     library: Arc<InMemoryLibrary>,
+    playlists: Arc<InMemoryPlaylists>,
     service: PlayerService,
 }
 
@@ -26,19 +32,37 @@ fn fixture(library: InMemoryLibrary) -> Fixture {
 }
 
 fn fixture_with(library: InMemoryLibrary, config: Config) -> Fixture {
+    fixture_full(
+        library,
+        config,
+        Arc::new(FakeResolver::new()),
+        InMemoryPlaylists::new(),
+    )
+}
+
+fn fixture_full(
+    library: InMemoryLibrary,
+    config: Config,
+    resolver: Arc<dyn MediaResolver>,
+    playlists: InMemoryPlaylists,
+) -> Fixture {
     let engine = Arc::new(FakeEngine::new());
     let library = Arc::new(library);
+    let playlists = Arc::new(playlists);
     let service = PlayerService::new(
         Ports {
             engine: engine.clone(),
             library: library.clone(),
             config: Arc::new(StaticConfig::new(config)),
+            resolver,
+            playlists: playlists.clone(),
         },
         Handle::current(),
     );
     Fixture {
         engine,
         library,
+        playlists,
         service,
     }
 }
@@ -488,6 +512,7 @@ async fn unreadable_files_are_reported_once_each() {
         Some(PlaybackFailure {
             path: "/v/1.mkv".into(),
             message: "unrecognized file format".into(),
+            kind: FailureKind::Playback,
         })
     );
 
@@ -552,4 +577,423 @@ async fn session_prefs_are_restored_saved_and_flushed() {
             muted: false
         })
     );
+}
+
+// --- T08-05: URLs, playlists .m3u8, biblioteca y edición --------------------
+
+const URL: &str = "https://youtu.be/x";
+
+fn remote(url: &str, title: &str) -> MediaItem {
+    MediaItem::remote(url, Some(title.into()), Some(secs(60)))
+}
+
+fn with_resolver(resolver: FakeResolver, playlists: InMemoryPlaylists) -> Fixture {
+    fixture_full(
+        InMemoryLibrary::new().with_folder("/v", &["a.mkv", "b.mkv"]),
+        Config::default(),
+        Arc::new(resolver),
+        playlists,
+    )
+}
+
+fn origin(service: &PlayerService) -> PlaylistOrigin {
+    service.with_playlist(|p| p.origin().clone())
+}
+
+fn current_path(service: &PlayerService) -> Option<PathBuf> {
+    service.with_playlist(|p| p.current().map(|i| i.path.clone()))
+}
+
+fn manual_list(names: &[&str]) -> M3u {
+    M3u::Playlist(
+        names
+            .iter()
+            .map(|n| MediaItem::from_path(format!("/l/{n}")))
+            .collect(),
+    )
+}
+
+#[tokio::test(start_paused = true)]
+async fn url_is_resolved_then_loaded() {
+    let video = remote(URL, "Charla");
+    let f = with_resolver(
+        FakeResolver::new()
+            .with(URL, Ok(Resolved::Single(video.clone())))
+            .with_delay(secs(1)),
+        InMemoryPlaylists::new(),
+    );
+    let resolving = f.service.subscribe_resolving();
+    f.service.open(URL).unwrap();
+    assert_eq!(resolving.borrow().as_deref(), Some(URL));
+    tokio::time::sleep(ms(10)).await;
+    assert!(f.engine.commands().is_empty(), "no carga antes de resolver");
+
+    assert_eq!(f.engine.wait_for_commands(1).await, [load(URL)]);
+    assert_eq!(*resolving.borrow(), None);
+    assert_eq!(f.service.with_playlist(|p| p.items().to_vec()), [video]);
+    assert_eq!(
+        origin(&f.service),
+        PlaylistOrigin::Remote {
+            url: URL.into(),
+            title: None
+        }
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn remote_playlist_starts_at_its_start_entry() {
+    let items = vec![
+        remote("https://youtu.be/1", "Uno"),
+        remote("https://youtu.be/2", "Dos"),
+        remote("https://youtu.be/3", "Tres"),
+    ];
+    let url = "https://www.youtube.com/watch?v=2&list=L";
+    let f = with_resolver(
+        FakeResolver::new().with(
+            url,
+            Ok(Resolved::Playlist {
+                title: Some("Lista".into()),
+                items: items.clone(),
+                start: 1,
+            }),
+        ),
+        InMemoryPlaylists::new(),
+    );
+    f.service.open(url).unwrap();
+    assert_eq!(
+        f.engine.wait_for_commands(1).await,
+        [load("https://youtu.be/2")]
+    );
+    assert_eq!(f.service.with_playlist(|p| p.items().to_vec()), items);
+    assert_eq!(f.service.with_playlist(Playlist::current_index), Some(1));
+    // Las entradas ya resueltas se cargan sin volver a resolver.
+    f.service.next().unwrap();
+    assert_eq!(f.engine.commands()[1], load("https://youtu.be/3"));
+    assert!(matches!(
+        origin(&f.service),
+        PlaylistOrigin::Remote { title: Some(t), .. } if t == "Lista"
+    ));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_new_open_cancels_a_pending_resolution() {
+    let f = with_resolver(
+        FakeResolver::new()
+            .with(URL, Ok(Resolved::Single(remote(URL, "Charla"))))
+            .with_delay(secs(5)),
+        InMemoryPlaylists::new(),
+    );
+    let resolving = f.service.subscribe_resolving();
+    f.service.open(URL).unwrap();
+    tokio::time::sleep(secs(1)).await;
+    f.service.open("/v/a.mkv").unwrap();
+    assert_eq!(*resolving.borrow(), None);
+    tokio::time::sleep(secs(10)).await;
+    assert_eq!(f.engine.commands(), [load("/v/a.mkv")]);
+    assert_eq!(origin(&f.service), PlaylistOrigin::Folder);
+    assert_eq!(f.service.with_playlist(Playlist::len), 2);
+}
+
+#[tokio::test(start_paused = true)]
+async fn without_resolver_urls_load_directly_and_failures_say_why() {
+    let f = fixture_full(
+        InMemoryLibrary::new(),
+        Config::default(),
+        Arc::new(NoResolver),
+        InMemoryPlaylists::new(),
+    );
+    let _streams = f.service.start().unwrap();
+    let mut failures = f.service.subscribe_failures();
+    failures.borrow_and_update();
+    f.service.open(URL).unwrap();
+    f.engine.wait_until(|c| c.contains(&load(URL))).await;
+
+    f.engine
+        .emit(PlayerEvent::Error("loading failed".into()))
+        .await;
+    f.engine
+        .emit(PlayerEvent::EndOfFile {
+            reason: EndReason::Error,
+        })
+        .await;
+    tokio::time::timeout(ms(500), failures.changed())
+        .await
+        .expect("aviso de fallo")
+        .unwrap();
+    let failure = failures.borrow_and_update().clone().unwrap();
+    assert_eq!(failure.kind, FailureKind::ResolverMissing);
+    assert_eq!(failure.path, PathBuf::from(URL));
+}
+
+#[tokio::test(start_paused = true)]
+async fn resolve_errors_are_reported_and_keep_the_current_list() {
+    let f = with_resolver(
+        FakeResolver::new().with(URL, Err(crate::Error::Resolve("Video unavailable".into()))),
+        InMemoryPlaylists::new(),
+    );
+    let mut failures = f.service.subscribe_failures();
+    failures.borrow_and_update();
+    f.service.open("/v/a.mkv").unwrap();
+    f.service.open(URL).unwrap();
+    tokio::time::timeout(ms(500), failures.changed())
+        .await
+        .expect("aviso de fallo")
+        .unwrap();
+    let failure = failures.borrow_and_update().clone().unwrap();
+    assert_eq!(failure.kind, FailureKind::Resolve);
+    assert_eq!(failure.message, "Video unavailable");
+    assert_eq!(f.engine.commands(), [load("/v/a.mkv")]);
+    assert_eq!(current_path(&f.service), Some("/v/a.mkv".into()));
+}
+
+#[tokio::test(start_paused = true)]
+async fn urls_load_directly_when_ytdl_is_disabled() {
+    let mut config = Config::default();
+    config.ytdl.enabled = false;
+    let f = fixture_full(
+        InMemoryLibrary::new(),
+        config,
+        Arc::new(FakeResolver::new()),
+        InMemoryPlaylists::new(),
+    );
+    f.service.open(URL).unwrap();
+    assert_eq!(f.engine.commands(), [load(URL)]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn m3u8_files_open_as_editable_lists() {
+    let f = with_resolver(
+        FakeResolver::new(),
+        InMemoryPlaylists::new().with_file("/l/lista.M3U8", manual_list(&["z.mkv", "a.mkv"])),
+    );
+    f.service.open("/l/lista.M3U8").unwrap();
+    assert_eq!(f.engine.wait_for_commands(1).await, [load("/l/z.mkv")]);
+    assert_eq!(
+        playlist_paths(&f.service),
+        [PathBuf::from("/l/z.mkv"), PathBuf::from("/l/a.mkv")]
+    );
+    assert_eq!(
+        origin(&f.service),
+        PlaylistOrigin::Manual {
+            name: None,
+            file: Some("/l/lista.M3U8".into())
+        }
+    );
+    assert!(f
+        .library
+        .ops()
+        .iter()
+        .all(|op| !matches!(op, LibraryOp::Scan(_))));
+}
+
+#[tokio::test(start_paused = true)]
+async fn hls_manifests_play_as_a_single_stream() {
+    let f = with_resolver(
+        FakeResolver::new(),
+        InMemoryPlaylists::new().with_file("/l/directo.m3u8", M3u::HlsStream),
+    );
+    f.service.open("/l/directo.m3u8").unwrap();
+    assert_eq!(
+        f.engine.wait_for_commands(1).await,
+        [load("/l/directo.m3u8")]
+    );
+    assert_eq!(f.service.with_playlist(Playlist::len), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn empty_or_missing_playlists_are_failures() {
+    let f = with_resolver(
+        FakeResolver::new(),
+        InMemoryPlaylists::new().with_file("/l/vacia.m3u8", M3u::Playlist(Vec::new())),
+    );
+    let mut failures = f.service.subscribe_failures();
+    failures.borrow_and_update();
+    for path in ["/l/vacia.m3u8", "/l/no-existe.m3u"] {
+        f.service.open(path).unwrap();
+        tokio::time::timeout(ms(500), failures.changed())
+            .await
+            .expect("aviso de fallo")
+            .unwrap();
+        let failure = failures.borrow_and_update().clone().unwrap();
+        assert_eq!(failure.kind, FailureKind::Playlist, "{path}");
+        assert_eq!(failure.path, PathBuf::from(path));
+    }
+    assert!(f.engine.commands().is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn save_and_reopen_from_the_library() {
+    let f = with_resolver(FakeResolver::new(), InMemoryPlaylists::new());
+    f.service.open("/v/b.mkv").unwrap();
+    tokio::time::sleep(ms(10)).await;
+    assert_eq!(
+        f.service.with_playlist(Playlist::len),
+        2,
+        "carpeta escaneada"
+    );
+
+    let summary = f.service.save_playlist("serie").await.unwrap();
+    assert_eq!(summary.name, "serie");
+    assert_eq!(
+        origin(&f.service),
+        PlaylistOrigin::Manual {
+            name: Some("serie".into()),
+            file: Some(summary.path.clone())
+        }
+    );
+    assert_eq!(
+        f.playlists.playlist("serie").unwrap(),
+        [
+            MediaItem::from_path("/v/a.mkv"),
+            MediaItem::from_path("/v/b.mkv")
+        ]
+    );
+    assert_eq!(f.service.list_playlists().await.unwrap(), [summary]);
+
+    f.service.open("/v/a.mkv").unwrap();
+    f.service.open_playlist("serie");
+    f.engine.wait_for_commands(3).await;
+    assert_eq!(f.engine.commands()[2], load("/v/a.mkv"));
+    assert!(matches!(
+        origin(&f.service),
+        PlaylistOrigin::Manual { name: Some(n), .. } if n == "serie"
+    ));
+
+    f.service
+        .rename_playlist("serie", "favoritos")
+        .await
+        .unwrap();
+    assert!(matches!(
+        origin(&f.service),
+        PlaylistOrigin::Manual { name: Some(n), .. } if n == "favoritos"
+    ));
+    f.service.delete_playlist("favoritos").await.unwrap();
+    assert_eq!(origin(&f.service), PlaylistOrigin::manual());
+
+    f.service
+        .export_playlist("/fuera/x.m3u8".into())
+        .await
+        .unwrap();
+    assert_eq!(
+        f.playlists.file(Path::new("/fuera/x.m3u8")),
+        Some(manual_like(&["/v/a.mkv", "/v/b.mkv"]))
+    );
+}
+
+fn manual_like(paths: &[&str]) -> M3u {
+    M3u::Playlist(paths.iter().map(|p| MediaItem::from_path(*p)).collect())
+}
+
+#[tokio::test(start_paused = true)]
+async fn editing_keeps_the_current_and_loads_on_removal() {
+    let f = with_resolver(
+        FakeResolver::new(),
+        InMemoryPlaylists::new().with_file("/l/x.m3u8", manual_list(&["a.mkv", "b.mkv", "c.mkv"])),
+    );
+    f.service.open("/l/x.m3u8").unwrap();
+    f.engine.wait_for_commands(1).await;
+    f.service.jump(1).unwrap(); // actual: b
+    let mut playlist = f.service.subscribe_playlist();
+    playlist.borrow_and_update();
+
+    assert!(f.service.move_item(2, 0)); // c a b
+    assert!(playlist.has_changed().unwrap());
+    assert_eq!(current_path(&f.service), Some("/l/b.mkv".into()));
+    assert!(!f.service.move_item(0, 9));
+
+    // Quitar otro no carga nada.
+    assert_eq!(
+        f.service.remove_item(0).unwrap().map(|i| i.path),
+        Some("/l/c.mkv".into())
+    );
+    assert_eq!(f.engine.commands().len(), 2);
+    // Quitar el actual (el último) carga el anterior.
+    f.service.remove_item(1).unwrap();
+    assert_eq!(f.engine.commands()[2], load("/l/a.mkv"));
+    // Vaciar la lista detiene.
+    f.service.remove_item(0).unwrap();
+    assert_eq!(f.engine.commands()[3], PlayerCommand::Stop);
+    assert!(f.service.with_playlist(Playlist::is_empty));
+    assert_eq!(f.service.remove_item(0).unwrap(), None);
+}
+
+#[tokio::test(start_paused = true)]
+async fn adding_turns_a_folder_into_a_list_and_completes_urls() {
+    let expanded = vec![
+        remote("https://youtu.be/p1", "P1"),
+        remote("https://youtu.be/p2", "P2"),
+    ];
+    let f = with_resolver(
+        FakeResolver::new()
+            .with(URL, Ok(Resolved::Single(remote(URL, "Charla"))))
+            .with(
+                "https://youtube.com/playlist?list=L",
+                Ok(Resolved::Playlist {
+                    title: None,
+                    items: expanded.clone(),
+                    start: 0,
+                }),
+            ),
+        InMemoryPlaylists::new().with_file("/l/otra.m3u8", manual_list(&["z.mkv"])),
+    );
+    f.service.open("/v/a.mkv").unwrap();
+    tokio::time::sleep(ms(10)).await;
+    let added = f.service.add_items(vec![
+        URL.into(),
+        "/v/a.mkv".into(), // repetido
+        "https://youtube.com/playlist?list=L".into(),
+        "/l/otra.m3u8".into(),
+        "/x/suelto.mkv".into(),
+    ]);
+    assert_eq!(added, 4);
+    assert_eq!(origin(&f.service), PlaylistOrigin::manual());
+    tokio::time::sleep(ms(10)).await;
+
+    let items = f.service.with_playlist(|p| p.items().to_vec());
+    let paths: Vec<_> = items
+        .iter()
+        .map(|i| i.path.to_string_lossy().into_owned())
+        .collect();
+    assert_eq!(
+        paths,
+        [
+            "/v/a.mkv",
+            "/v/b.mkv",
+            URL,
+            "https://youtu.be/p1",
+            "https://youtu.be/p2",
+            "/l/z.mkv",
+            "/x/suelto.mkv",
+        ]
+    );
+    assert_eq!(items[2].title.as_deref(), Some("Charla"));
+    assert_eq!(items[2].duration, Some(secs(60)));
+    assert_eq!(current_path(&f.service), Some("/v/a.mkv".into()));
+    assert_eq!(f.engine.commands(), [load("/v/a.mkv")], "añadir no carga");
+}
+
+#[tokio::test(start_paused = true)]
+async fn completions_of_a_replaced_list_are_dropped() {
+    let f = with_resolver(
+        FakeResolver::new()
+            .with(URL, Ok(Resolved::Single(remote(URL, "Charla"))))
+            .with_delay(secs(1)),
+        InMemoryPlaylists::new().with_file(
+            "/l/x.m3u8",
+            M3u::Playlist(vec![
+                MediaItem::from_path("/l/a.mkv"),
+                MediaItem::from_path(URL),
+            ]),
+        ),
+    );
+    f.service.open("/v/a.mkv").unwrap();
+    f.service.add_items(vec![URL.into()]);
+    // Antes de que responda el resolvedor, otra lista que también contiene la URL.
+    f.service.open("/l/x.m3u8").unwrap();
+    f.engine.wait_for_commands(2).await;
+    tokio::time::sleep(secs(2)).await;
+    let title = f
+        .service
+        .with_playlist(|p| p.get(1).and_then(|i| i.title.clone()));
+    assert_eq!(title, None, "la respuesta era de la lista anterior");
 }

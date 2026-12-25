@@ -4,12 +4,12 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use antea_core::config::Config;
-use antea_core::ports::{ConfigStore, MediaLibraryStore, PlaybackEngine};
+use antea_core::ports::{ConfigStore, MediaLibraryStore, NoResolver, PlaybackEngine};
 use antea_core::reload::spawn_hot_reload;
 use antea_core::service::{PlayerService, Ports};
 use antea_mpv_backend::{EngineMode, MpvEngine};
 use antea_storage::watch::DEBOUNCE;
-use antea_storage::{AppPaths, FsMediaLibrary, FsWatcher, TomlConfigStore};
+use antea_storage::{AppPaths, FsMediaLibrary, FsPlaylistStore, FsWatcher, TomlConfigStore};
 use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 
@@ -87,6 +87,8 @@ impl App {
                 engine: engine.clone(),
                 library,
                 config: config.clone(),
+                resolver: Arc::new(NoResolver),
+                playlists: Arc::new(FsPlaylistStore::new(&paths.playlists_dir)),
             },
             tokio::runtime::Handle::current(),
         );

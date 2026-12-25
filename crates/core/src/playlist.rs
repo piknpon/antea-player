@@ -30,18 +30,26 @@ pub enum PlaylistOrigin {
     /// [`Playlist::extend_sorted`] y no se edita.
     #[default]
     Folder,
-    /// Lista del usuario (guardada, importada o resuelta de una URL): conserva
-    /// el orden recibido y admite edición.
+    /// Lista del usuario (guardada, importada o editada): conserva el orden
+    /// recibido y admite edición.
     Manual {
         /// Nombre en la biblioteca de playlists, si se guardó en ella.
         name: Option<String>,
         /// Archivo `.m3u8` del que se leyó o en el que se guardó.
         file: Option<PathBuf>,
     },
+    /// Resuelta de una URL (un video o una playlist remota): conserva el orden
+    /// recibido y admite edición.
+    Remote {
+        /// URL abierta.
+        url: String,
+        /// Título de la playlist remota, si lo tiene.
+        title: Option<String>,
+    },
 }
 
 impl PlaylistOrigin {
-    /// Lista manual sin nombre ni archivo (p. ej. una playlist remota).
+    /// Lista manual sin nombre ni archivo.
     pub fn manual() -> Self {
         Self::Manual {
             name: None,
@@ -49,9 +57,10 @@ impl PlaylistOrigin {
         }
     }
 
-    /// `true` si es [`PlaylistOrigin::Manual`].
-    pub fn is_manual(&self) -> bool {
-        matches!(self, Self::Manual { .. })
+    /// `true` salvo para [`PlaylistOrigin::Folder`]: el orden lo decide quien
+    /// la creó y admite edición.
+    pub fn is_editable(&self) -> bool {
+        !matches!(self, Self::Folder)
     }
 }
 
@@ -62,10 +71,11 @@ impl PlaylistOrigin {
 /// ([`Playlist::with_current`]) y completarse después con lotes
 /// ([`Playlist::extend_sorted`]) sin cambiar el ítem actual.
 ///
-/// Con origen [`PlaylistOrigin::Manual`] conserva el orden del usuario y se
-/// edita con [`push`](Playlist::push), [`insert`](Playlist::insert),
-/// [`remove`](Playlist::remove) y [`move_item`](Playlist::move_item). Todas
-/// mantienen el ítem actual (salvo al quitarlo: ver `remove`).
+/// Con origen [`PlaylistOrigin::Manual`] o [`PlaylistOrigin::Remote`] conserva el
+/// orden recibido y se edita con [`push`](Playlist::push),
+/// [`insert`](Playlist::insert), [`remove`](Playlist::remove) y
+/// [`move_item`](Playlist::move_item). Todas mantienen el ítem actual (salvo al
+/// quitarlo: ver `remove`).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Playlist {
     items: Vec<MediaItem>,
@@ -129,9 +139,9 @@ impl Playlist {
         self.origin = origin;
     }
 
-    /// `true` si admite edición (origen [`PlaylistOrigin::Manual`]).
+    /// `true` si admite edición (ver [`PlaylistOrigin::is_editable`]).
     pub fn is_editable(&self) -> bool {
-        self.origin.is_manual()
+        self.origin.is_editable()
     }
 
     /// Índice del ítem con `path`.
@@ -268,9 +278,9 @@ impl Playlist {
     /// Inserta un lote manteniendo el orden natural, descartando rutas ya
     /// presentes y **sin cambiar** el ítem actual (solo se recalcula su índice).
     /// Devuelve cuántos ítems se añadieron. Solo para playlists de carpeta:
-    /// en una [`PlaylistOrigin::Manual`] no hace nada (devuelve 0).
+    /// en una editable no hace nada (devuelve 0).
     pub fn extend_sorted(&mut self, batch: impl IntoIterator<Item = MediaItem>) -> usize {
-        if self.origin.is_manual() {
+        if self.origin.is_editable() {
             return 0;
         }
         let mut batch: Vec<MediaItem> = batch

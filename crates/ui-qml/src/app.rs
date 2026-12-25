@@ -5,13 +5,13 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use antea_core::config::Config;
 use antea_core::model::TrackInfo;
-use antea_core::ports::{ConfigStore, MediaLibraryStore, PlaybackEngine};
+use antea_core::ports::{ConfigStore, MediaLibraryStore, NoResolver, PlaybackEngine};
 use antea_core::reload::spawn_hot_reload;
 use antea_core::service::{PlayerService, Ports, ServiceStreams};
 use antea_mpv_backend::{EngineMode, MpvEngine};
 use antea_storage::watch::DEBOUNCE;
 use antea_storage::{
-    AppPaths, FsMediaLibrary, FsWatcher, Palette, PaletteWatcher, TomlConfigStore,
+    AppPaths, FsMediaLibrary, FsPlaylistStore, FsWatcher, Palette, PaletteWatcher, TomlConfigStore,
 };
 use tokio::runtime::Handle;
 use tokio::sync::{mpsc, watch};
@@ -152,6 +152,8 @@ impl GuiApp {
                 engine: engine.clone(),
                 library,
                 config,
+                resolver: Arc::new(NoResolver),
+                playlists: Arc::new(FsPlaylistStore::new(&paths.playlists_dir)),
             },
             runtime.clone(),
         );
