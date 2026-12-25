@@ -11,7 +11,8 @@ cambios: [`CHANGELOG.md`](CHANGELOG.md).
 |---|---|---|
 | `crates/core` | `antea-core` | Dominio, estado, puertos y casos de uso. Rust seguro y puro. |
 | `crates/mpv-backend` | `antea-mpv-backend` | Adaptador `PlaybackEngine` sobre `libmpv` (único con FFI/`unsafe`). |
-| `crates/storage` | `antea-storage` | Adaptador `MediaLibraryStore` / `ConfigStore` (disco, XDG, TOML). |
+| `crates/storage` | `antea-storage` | Adaptador `MediaLibraryStore` / `ConfigStore` / `PlaylistStore` (disco, XDG, TOML, `.m3u8`). |
+| `crates/ytdl` | `antea-ytdl` | Adaptador `MediaResolver` sobre yt-dlp (único que lanza procesos). |
 | `crates/cli` | `antea-cli` (bin `antea-cli`) | Adaptador primario de terminal. |
 | `crates/ui-qml` | `antea-ui-qml` (bin `antea-player`) | Adaptador primario Qt 6 + QML. |
 
@@ -29,12 +30,14 @@ Dependencias unidireccionales: `adapters -> core`, nunca al revés.
   la plataforma **qtwayland**. Para no dejar que salte el salvapantallas reproduciendo se usa
   `wayland-client` + `wayland-protocols` (protocolo idle-inhibit; opcional: sin ellos se compila
   solo el respaldo por D-Bus).
+- **yt-dlp** (opcional, en ejecución) para abrir videos en línea (YouTube y los demás sitios que
+  admite). Sin él solo se abren enlaces directos a un archivo. El paquete de Nix ya lo incluye.
 
 | Distro | Paquetes |
 |---|---|
-| Debian/Ubuntu | `libmpv-dev pkg-config libclang-dev qt6-base-dev qt6-declarative-dev qmake6 qt6-svg-dev qt6-wayland libwayland-dev wayland-protocols qml6-module-qtquick qml6-module-qtquick-window qml6-module-qtquick-controls qml6-module-qtquick-layouts qml6-module-qtquick-dialogs qml6-module-qtquick-templates qml6-module-qtqml-workerscript` |
-| Fedora | `mpv-devel pkgconf clang-devel qt6-qtbase-devel qt6-qtdeclarative-devel qt6-qtsvg qt6-qtwayland` |
-| Arch | `mpv pkgconf clang qt6-base qt6-declarative qt6-svg qt6-wayland` |
+| Debian/Ubuntu | `libmpv-dev pkg-config libclang-dev qt6-base-dev qt6-declarative-dev qmake6 qt6-svg-dev qt6-wayland libwayland-dev wayland-protocols qml6-module-qtquick qml6-module-qtquick-window qml6-module-qtquick-controls qml6-module-qtquick-layouts qml6-module-qtquick-dialogs qml6-module-qtquick-templates qml6-module-qtqml-workerscript` (+ `yt-dlp`) |
+| Fedora | `mpv-devel pkgconf clang-devel qt6-qtbase-devel qt6-qtdeclarative-devel qt6-qtsvg qt6-qtwayland` (+ `yt-dlp`) |
+| Arch | `mpv pkgconf clang qt6-base qt6-declarative qt6-svg qt6-wayland` (+ `yt-dlp`) |
 | NixOS / nix | `nix-shell` (usa el `shell.nix` del repositorio) |
 
 En NixOS, todas las órdenes de compilación se ejecutan dentro de `nix-shell`
@@ -97,7 +100,7 @@ Binarios release (`lto = "thin"`, `strip = true`, enlazados dinámicamente con l
 ### GUI
 
 ```sh
-antea-player [--config RUTA] [--no-resume] [--version] [ARCHIVO]
+antea-player [--config RUTA] [--no-resume] [--version] [ARCHIVO | PLAYLIST.m3u8 | URL]
 ```
 
 Al abrir un archivo empieza a reproducirlo enseguida. El resto de su carpeta se carga en segundo
@@ -106,6 +109,15 @@ puede abrir con `ctrl+o` o arrastrando un archivo a la ventana. Al mover el rat�
 reproducir y pausar, barra de tiempo, volumen (también con la rueda), lista, pistas y pantalla
 completa.
 
+**Videos en línea.** `ctrl+u` (o arrastrar el texto de una URL) abre una URL de YouTube o de otro
+sitio que admita yt-dlp. Se resuelve antes de reproducir («Resolviendo…»): si es una playlist
+remota, sus entradas forman la lista y se empieza por el video de la URL (`watch?v=…&list=…`).
+
+**Playlists `.m3u8`.** Un `.m3u`/`.m3u8` (por argumento, `ctrl+o`, arrastre o «Abrir con») se
+abre como lista y puede mezclar archivos locales y URLs; un manifiesto HLS se reproduce como un
+stream. En el cajón de la lista (`tab`) se edita la lista actual y en su vista **Biblioteca**
+(`b`) se guardan, abren, renombran y borran las listas propias.
+
 | Tecla | Acción |
 |---|---|
 | `espacio` | Reproducir / pausar |
@@ -113,7 +125,10 @@ completa.
 | `↑` `↓` · `k` `j` | Volumen ±5 |
 | `n` / `p` | Siguiente / anterior de la playlist |
 | `a` / `s` | Siguiente pista de audio / subtítulos |
-| `tab` | Lista de la carpeta (`j` `k` mover · `g` `G` primero/último · `enter` reproducir) |
+| `tab` | Cajón de la lista (`j` `k` mover · `g` `G` primero/último · `enter` reproducir · `J` `K` reordenar · `d` quitar · `a` añadir URL · `o` añadir archivos · `tab`/`b` biblioteca) |
+| `b` | Biblioteca de listas (`enter` abrir · `r` renombrar · `x` dos veces borrar) |
+| `ctrl+s` | Guardar la lista en la biblioteca |
+| `ctrl+u` | Abrir una URL |
 | `t` | Panel de pistas (`tab` cambia de sección · `o` carga un subtítulo externo) |
 | `f` · doble clic | Pantalla completa (`esc` sale) |
 | `shift+r` | Volver al inicio tras reanudar |
@@ -130,10 +145,17 @@ es español; si no, inglés). Para fijarlo, `language = "es"` o `"en"` en `confi
 
 ```sh
 antea-cli play ARCHIVO           # reproduce con ventana de mpv; órdenes por stdin (p, +, -, n, b, a, s, v N, q)
+antea-cli play URL|LISTA.m3u8    # también URLs (resueltas con yt-dlp) y playlists
 antea-cli --headless play ARCHIVO  # sin video ni audio (pruebas, scripts)
 antea-cli tracks [--json] ARCHIVO  # lista las pistas
-antea-cli probe ARCHIVO            # duración, pistas, hwdec y límites de memoria
+antea-cli probe ARCHIVO            # duración, pistas, hwdec, límites de memoria y versión de yt-dlp
+antea-cli resolve [--json] URL     # lo que yt-dlp sabe de una URL (título, duración, entradas)
+antea-cli playlist list|show N|create N [ITEM…]|add N ITEM…|remove N POS|move N DE A|rename A B|delete N|import ARCHIVO [N]|export N ARCHIVO
 ```
+
+En `playlist`, cada `ITEM` es una ruta, un `.m3u8` (se sustituye por sus entradas) o una URL (se
+resuelve con yt-dlp para el título; `--no-resolve` lo evita). Las posiciones empiezan en 1, como
+las muestra `show`. Estos subcomandos no arrancan mpv.
 
 Opciones globales: `--config RUTA`, `--no-resume`, `--headless`. Los diagnósticos van a stderr y su
 nivel se controla con `ANTEA_LOG` (por ejemplo, `ANTEA_LOG=debug`).
@@ -144,6 +166,7 @@ nivel se controla con `ANTEA_LOG` (por ejemplo, `ANTEA_LOG=debug`).
 |---|---|
 | Configuración | `$ANTEA_CONFIG_DIR/config.toml` o `$XDG_CONFIG_HOME/antea-player/config.toml` (por defecto `~/.config/antea-player/config.toml`; plantilla comentada en [`docs/config.example.toml`](docs/config.example.toml)). Se recarga en caliente |
 | Puntos de reproducción | `$XDG_STATE_HOME/antea-player/resume.toml` (`~/.local/state/…`) |
+| Biblioteca de playlists (`<nombre>.m3u8`) | `$XDG_DATA_HOME/antea-player/playlists` (`~/.local/share/…`) |
 | Miniaturas (caché con tope LRU en bytes) | `$XDG_CACHE_HOME/antea-player/previews` (`~/.cache/…`) |
 | Paleta del escritorio Antea (opcional, solo lectura) | `$XDG_CACHE_HOME/antea/colors/current.json`: los colores de la GUI siguen al fondo de pantalla |
 
@@ -168,7 +191,8 @@ Antes de una release, además:
 - aparece `unsafe` fuera de `crates/mpv-backend` (salvo la lista blanca del script);
 - un bloque `unsafe` de `crates/mpv-backend` no va precedido de `// SAFETY:`;
 - aparece `QImage` o `Vec<u8>` (sin marca `// arch-allow: not-frame`) en `crates/ui-qml`;
-- se usa un canal no acotado.
+- se usa un canal no acotado;
+- se lanza un proceso externo fuera de `crates/ytdl` (salvo `build.rs` y los tests de la CLI).
 
 `clippy.toml` prohíbe además `tokio::sync::mpsc::unbounded_channel` y `std::sync::mpsc::channel`.
 

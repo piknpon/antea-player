@@ -25,6 +25,7 @@ pkgs.mkShell {
     hyperfine
     desktop-file-utils # update-desktop-database en scripts/install.sh
     wayland-scanner # genera el protocolo idle-inhibit (inhibir el salvapantallas)
+    yt-dlp # videos en línea (pruebas manuales de URLs)
     # qt-build-utils enlaza con ld.gold (rustc avisa de que está obsoleto). Con
     # lld sin envolver se pierde el rpath de Qt y la versión envuelta no enlaza.
   ];

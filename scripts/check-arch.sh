@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Guardas automáticas de arquitectura (reglas §2, §3 y §4 de la arquitectura; ver docs/audit.md).
+# Guardas automáticas de arquitectura (reglas §2, §3 y §4 de la arquitectura, y procesos
+# externos solo en antea-ytdl; ver docs/audit.md).
 #
 # Uso: ./scripts/check-arch.sh        (exit 0 si todo está en orden)
 #
@@ -167,6 +168,18 @@ if hits="$(grep -rnP '^(?:(?!//).)*\bunbounded(_channel)?\s*(::<[^>]*>)?\s*\(' c
     bad=1
 fi
 [[ $bad -eq 0 ]] && ok "sin unbounded/unbounded_channel"
+
+# ---------------------------------------------------------------------------
+section "7. Procesos externos solo en crates/ytdl (yt-dlp)"
+bad=0
+# Excepciones: los tests de integración de la CLI lanzan su propio binario y los
+# build.rs ejecutan herramientas de compilación (wayland-scanner, lrelease…).
+if hits="$(grep -rnP '^(?:(?!//).)*\b(Command::new|tokio::process|process::Command)\b' crates --include='*.rs' 2>/dev/null |
+    grep -v '^crates/ytdl/' | grep -v '^crates/cli/tests/' | grep -v '^crates/[^/]*/build\.rs:')"; then
+    while IFS= read -r hit; do fail "${hit%%:*}:$(cut -d: -f2 <<<"$hit"): proceso externo fuera de crates/ytdl"; done <<<"$hits"
+    bad=1
+fi
+[[ $bad -eq 0 ]] && ok "solo antea-ytdl lanza procesos"
 
 # ---------------------------------------------------------------------------
 echo

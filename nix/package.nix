@@ -10,6 +10,7 @@
   wayland,
   wayland-protocols,
   wayland-scanner,
+  yt-dlp,
 }:
 
 let
@@ -78,6 +79,12 @@ rustPlatform.buildRustPackage {
   '';
   # `_FORTIFY_SOURCE` con -O0 en los build scripts de C++ avisa en cada archivo.
   hardeningDisable = [ "fortify" ];
+
+  # yt-dlp en el PATH de los dos binarios (videos en línea): wrapQtAppsHook
+  # envuelve todos los ejecutables de bin/ con estos argumentos.
+  qtWrapperArgs = [
+    "--prefix PATH : ${lib.makeBinPath [ yt-dlp ]}"
+  ];
 
   postInstall = ''
     install -Dm644 packaging/antea-player.desktop -t $out/share/applications

@@ -3,6 +3,37 @@
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versiones según
 [SemVer](https://semver.org/lang/es/).
 
+## [Unreleased]
+
+### Videos en línea (yt-dlp)
+- Abrir URLs de YouTube y de los demás sitios que admite yt-dlp: por argumento, con `ctrl+u`
+  (panel «Abrir URL», con la URL del portapapeles) o arrastrando el texto de la URL.
+- La URL se resuelve antes de reproducir (aviso «Resolviendo…»): título, duración y, si es una
+  playlist remota, sus entradas, empezando por el video indicado (`watch?v=…&list=…`). mpv
+  reproduce cada entrada con su `ytdl_hook` y nunca expande playlists por su cuenta.
+- Avisos claros si la URL no se puede resolver (motivo de yt-dlp traducido) o si falta yt-dlp;
+  sin yt-dlp los enlaces directos a un archivo se siguen abriendo.
+- Configuración `[ytdl]`: `enabled`, `path`, `format` (por defecto hasta 1080p) y `timeout_secs`.
+- Crate nuevo `antea-ytdl` (único que lanza procesos: sin shell, con tiempo máximo y salida acotada).
+
+### Playlists `.m3u8`
+- Abrir `.m3u`/`.m3u8` (por argumento, `ctrl+o`, arrastre o «Abrir con»), con archivos locales
+  y URLs; un manifiesto HLS se reproduce como un único stream.
+- Cajón de la lista editable: reordenar (`J`/`K`), quitar (`d`), añadir URL (`a`) o archivos
+  (`o`), con la píldora `SIN GUARDAR` y su origen (carpeta, biblioteca, archivo, remota).
+- Biblioteca de listas en `$XDG_DATA_HOME/antea-player/playlists` (vista del cajón, `b`):
+  guardar (`ctrl+s`), abrir, renombrar (`r`) y borrar (`x` dos veces).
+- CLI: `play` acepta URLs y `.m3u8`; nuevos `resolve [--json]` y `playlist
+  list|show|create|add|remove|move|rename|delete|import|export`; `probe` muestra la versión de yt-dlp.
+
+### Distribución
+- El paquete de Nix lleva yt-dlp en el `PATH` de los dos binarios; `shell.nix` también.
+- La entrada de escritorio admite los tipos MIME de playlists (`audio/x-mpegurl`…).
+
+### Calidad
+- `check-arch.sh` comprueba que solo `antea-ytdl` lanza procesos externos.
+- Interfaz revisada contra DESIGN.md (agente amazona); 233 tests.
+
 ## [0.1.0] — 2026-12-22
 
 Primera versión estable.

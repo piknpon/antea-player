@@ -2,7 +2,7 @@
 
 Fecha: 2026-12-22 · Estado auditado: tras T06-01 · Spec: la especificación de arquitectura del
 proyecto (§1 visión, §2 hexagonal, §3 hilos y recursos, §4 restricciones), resumida regla a regla
-en las tablas de abajo. Revisada para v0.1.0 (tras T07-07): ver la sección final.
+en las tablas de abajo. Revisada para v0.1.0 (tras T07-07) y para v0.2 (Fase 08): ver las secciones finales.
 
 Cada regla del spec lleva sus pruebas: un comando o un `archivo:símbolo`.
 Si alguna se desvía, se indica la tarea que la recoge.
@@ -14,7 +14,7 @@ Todos pasan en `nix-shell`.
 | Comando | Resultado |
 |---|---|
 | `cargo fmt --all --check` | ✅ |
-| `./scripts/check-arch.sh` | ✅ las 6 secciones: dependencias de core, decodificadores, `unsafe`, `SAFETY`, frames en CPU, canales |
+| `./scripts/check-arch.sh` | ✅ las 7 secciones: dependencias de core, decodificadores, `unsafe`, `SAFETY`, frames en CPU, canales y procesos externos (v0.2) |
 | `cargo clippy --workspace --all-targets --all-features -- -D warnings` | ✅ sin avisos (incluye `disallowed-methods` de `clippy.toml`) |
 | `cargo test --workspace` | ✅ 153 tests en T06-02; 158 en v0.1.0, 0 fallos |
 | `scripts/smoke-gui.sh` (v0.1.0) | ✅ GUI en es y en: primer frame y sin avisos de QML |
@@ -123,3 +123,21 @@ Cambios desde T06-02 que tocan reglas del spec, y su estado:
 Desvíos abiertos para después de v0.1.0 (P1, detallados en `docs/qa-v0.1.md`): diálogo de archivos sin
 portal ni traducción de Qt, `sub-reload` en reposo y el salto único de memoria de una tanda de
 resistencia (`docs/qa-v0.1.md` §4–§6). Ninguno incumple §2–§4.
+
+## Revisión v0.2 (Fase 08: yt-dlp y playlists M3U8)
+
+Cambios de la Fase 08 que tocan reglas del spec, y su estado:
+
+| Cambio | Regla | Pruebas | Estado |
+|---|---|---|---|
+| Crate nuevo `antea-ytdl` (`YtDlpResolver`) | §2 adaptador secundario `→ core` | depende de `antea-core`, `tokio`, `serde_json`; sin `unsafe` (`check-arch` §3) | ✅ |
+| Procesos externos (yt-dlp) | nueva regla: solo `antea-ytdl` lanza procesos | `check-arch` §7 (excepto `build.rs` y `cli/tests`); sin shell, la URL tras `--`, solo `http(s)`, `kill_on_drop`, tiempo máximo de `[ytdl]`, stdout acotado a 32 MiB y stderr a 64 KiB (tests con un yt-dlp falso: timeout, cancelación, salida enorme) | ✅ |
+| Puertos `MediaResolver` y `PlaylistStore` | §2.1 puertos mínimos en core | `core/src/ports/{resolver,playlists}.rs`; dobles `FakeResolver` e `InMemoryPlaylists` en `testutil` | ✅ |
+| Códec M3U/M3U8 | §2.1 core puro | `core/src/m3u.rs` sin E/S; la lectura con tope (8 MiB) y la escritura atómica están en `storage/src/playlists.rs` | ✅ |
+| Abrir URLs y playlists en segundo plano | §3.2 E/S en tokio, §3 `CancellationToken` | `core/src/service/sources.rs`: resolver/leer en tokio, cancelación por un `open` posterior (test `a_new_open_cancels_a_pending_resolution`); el arranque instantáneo de archivos locales no cambia | ✅ |
+| Edición de la lista y biblioteca en la GUI | §3.3 sin bloqueos en el hilo de Qt | `UiIntent::{AddItems,RemoveItem,MoveItem}` por el canal acotado; `LibraryModel` hace la E/S en tokio y vuelve con `CxxQtThread::queue` | ✅ |
+| Filas remotas sin miniatura | §3 lazy loading, §4 caché con tope | `PlaylistModel::request_preview` ignora las URL (no se abre el stream para una miniatura) | ✅ |
+| `ytdl_hook` de mpv | §2.2 opciones en el adaptador | `mpv-backend/src/settings.rs` (`ytdl`, `ytdl-format`, `ytdl-raw-options=no-playlist=`, `script-opts`), con tests y comprobado que `load-scripts=no` no lo desactiva | ✅ |
+
+Desvío conocido (no incumple §2–§4): editar o guardar la lista de una carpeta cuyo escaneo no ha
+terminado la deja incompleta (el escaneo se detiene al convertirla en lista del usuario).
