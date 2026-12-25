@@ -11,7 +11,7 @@ use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
 
-use crate::app::{App, Globals};
+use crate::app::{App, Globals, Library};
 use crate::exit::{CliError, Code};
 
 /// Reproductor de video antea-player (modo terminal).
@@ -33,9 +33,10 @@ struct Cli {
 
 #[derive(Debug, Subcommand)]
 enum Command {
-    /// Reproduce un archivo (y el resto de su carpeta) con resume.
+    /// Reproduce un archivo (y el resto de su carpeta), una URL o una playlist .m3u8, con resume.
     Play {
-        /// Archivo o URL de mpv (p. ej. av://lavfi:testsrc).
+        /// Archivo, playlist .m3u8, URL web (se resuelve con yt-dlp) o URL de mpv
+        /// (p. ej. av://lavfi:testsrc).
         file: PathBuf,
     },
     /// Lista las pistas de audio, video y subtítulos.
@@ -51,6 +52,17 @@ enum Command {
         /// Archivo o URL de mpv.
         file: PathBuf,
     },
+    /// Muestra lo que yt-dlp sabe de una URL (título, duración, entradas).
+    Resolve {
+        /// URL web.
+        url: String,
+        /// Salida en JSON.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Gestiona la biblioteca de playlists .m3u8.
+    #[command(subcommand)]
+    Playlist(cmd::playlist::PlaylistCmd),
 }
 
 fn main() -> ExitCode {
@@ -82,11 +94,17 @@ fn run(cli: Cli) -> Result<(), CliError> {
         headless: cli.headless || matches!(cli.command, Command::Tracks { .. }),
     };
     let result = runtime.block_on(async move {
-        let app = App::build(&globals)?;
         match cli.command {
-            Command::Play { file } => cmd::play::run(app, &file).await,
-            Command::Tracks { file, json } => cmd::tracks::run(app, &file, json).await,
-            Command::Probe { file } => cmd::probe::run(app, &file).await,
+            // Sin motor de mpv: solo configuración, playlists y yt-dlp.
+            Command::Resolve { url, json } => {
+                cmd::resolve::run(Library::build(&globals)?, &url, json).await
+            }
+            Command::Playlist(cmd) => cmd::playlist::run(Library::build(&globals)?, cmd).await,
+            Command::Play { file } => cmd::play::run(App::build(&globals)?, &file).await,
+            Command::Tracks { file, json } => {
+                cmd::tracks::run(App::build(&globals)?, &file, json).await
+            }
+            Command::Probe { file } => cmd::probe::run(App::build(&globals)?, &file).await,
         }
     });
     // La lectura de stdin ocupa un hilo bloqueante que no termina solo: no

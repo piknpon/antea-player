@@ -4,12 +4,13 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use antea_core::config::Config;
-use antea_core::ports::{ConfigStore, MediaLibraryStore, NoResolver, PlaybackEngine};
+use antea_core::ports::{ConfigStore, MediaLibraryStore, PlaybackEngine};
 use antea_core::reload::spawn_hot_reload;
 use antea_core::service::{PlayerService, Ports};
 use antea_mpv_backend::{EngineMode, MpvEngine};
 use antea_storage::watch::DEBOUNCE;
 use antea_storage::{AppPaths, FsMediaLibrary, FsPlaylistStore, FsWatcher, TomlConfigStore};
+use antea_ytdl::YtDlpResolver;
 use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 
@@ -47,10 +48,43 @@ impl ConfigStore for CliConfig {
     }
 }
 
+/// Rutas y configuración, comunes a todos los subcomandos.
+fn load_config(globals: &Globals) -> CliResult<(AppPaths, Arc<TomlConfigStore>)> {
+    let mut paths = AppPaths::from_env()?;
+    if let Some(path) = &globals.config {
+        paths = if path.is_dir() {
+            paths.with_config_dir(path)
+        } else {
+            paths.with_config_file(path)
+        };
+    }
+    tracing::debug!(?paths, "rutas de la aplicación");
+    let store = Arc::new(TomlConfigStore::load(&paths)?);
+    Ok((paths, store))
+}
+
+/// Lo que necesitan los subcomandos que no reproducen (`playlist`,
+/// `resolve`): sin motor de mpv.
+pub struct Library {
+    pub playlists: FsPlaylistStore,
+    pub resolver: YtDlpResolver,
+}
+
+impl Library {
+    pub fn build(globals: &Globals) -> CliResult<Self> {
+        let (paths, store) = load_config(globals)?;
+        Ok(Self {
+            playlists: FsPlaylistStore::new(&paths.playlists_dir),
+            resolver: YtDlpResolver::new(&store.current().ytdl),
+        })
+    }
+}
+
 /// Componentes en marcha.
 pub struct App {
     pub engine: Arc<MpvEngine>,
     pub service: PlayerService,
+    pub resolver: Arc<YtDlpResolver>,
     _watcher: Option<FsWatcher>,
     cancel: CancellationToken,
 }
@@ -58,16 +92,7 @@ pub struct App {
 impl App {
     /// Ensambla todo; debe llamarse dentro del runtime de `tokio`.
     pub fn build(globals: &Globals) -> CliResult<Self> {
-        let mut paths = AppPaths::from_env()?;
-        if let Some(path) = &globals.config {
-            paths = if path.is_dir() {
-                paths.with_config_dir(path)
-            } else {
-                paths.with_config_file(path)
-            };
-        }
-        tracing::debug!(?paths, "rutas de la aplicación");
-        let store = Arc::new(TomlConfigStore::load(&paths)?);
+        let (paths, store) = load_config(globals)?;
         let config = Arc::new(CliConfig {
             store: Arc::clone(&store),
             no_resume: globals.no_resume,
@@ -82,12 +107,13 @@ impl App {
                 .map_err(|e| CliError::new(Code::Engine, e.to_string()))?,
         );
         let library: Arc<dyn MediaLibraryStore> = Arc::new(FsMediaLibrary::new(&paths));
+        let resolver = Arc::new(YtDlpResolver::new(&config.current().ytdl));
         let service = PlayerService::new(
             Ports {
                 engine: engine.clone(),
                 library,
                 config: config.clone(),
-                resolver: Arc::new(NoResolver),
+                resolver: resolver.clone(),
                 playlists: Arc::new(FsPlaylistStore::new(&paths.playlists_dir)),
             },
             tokio::runtime::Handle::current(),
@@ -108,6 +134,7 @@ impl App {
         Ok(Self {
             engine,
             service,
+            resolver,
             _watcher: watcher,
             cancel,
         })

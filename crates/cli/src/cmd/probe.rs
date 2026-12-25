@@ -61,6 +61,10 @@ async fn probe(
     let max_bytes = inspect::property(&app.engine, "demuxer-max-bytes").await;
     let max_back = inspect::property(&app.engine, "demuxer-max-back-bytes").await;
     let cache = inspect::property(&app.engine, "cache").await;
+    let ytdlp = match app.resolver.version().await {
+        Ok(version) => version,
+        Err(err) => format!("no disponible ({err})"),
+    };
 
     let count = |kind| loaded.tracks.iter().filter(|t| t.kind == kind).count();
     let video_codec = loaded
@@ -83,7 +87,8 @@ async fn probe(
          hwdec (activo):         {hwdec}\n\
          demuxer-max-bytes:      {}\n\
          demuxer-max-back-bytes: {}\n\
-         cache:                  {}\n",
+         cache:                  {}\n\
+         yt-dlp:                 {ytdlp}\n",
         path.display(),
         loaded
             .duration

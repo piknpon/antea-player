@@ -8,7 +8,7 @@ use std::time::Duration;
 use antea_core::model::{
     EndReason, PlaybackState, PlayerCommand, PlayerEvent, SeekTarget, Status, TrackKind,
 };
-use antea_core::service::{PlayerService, PlaylistSnapshot};
+use antea_core::service::{FailureKind, PlaybackFailure, PlayerService, PlaylistSnapshot};
 use antea_storage::canonical_media_path;
 use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::sync::mpsc;
@@ -46,12 +46,16 @@ pub async fn run(app: App, file: &Path) -> CliResult<()> {
     let path = canonical_media_path(file).await;
     let mut streams = app.service.start()?;
     let mut playlist = app.service.subscribe_playlist();
+    let mut failures = app.service.subscribe_failures();
+    failures.borrow_and_update();
+    let mut resolving = app.service.subscribe_resolving();
     app.service.open(&path)?;
     tracing::info!(path = %path.display(), "reproduciendo");
 
     let mut lines = spawn_stdin();
     let mut status = StatusLine::new();
     let mut ending = Ending::default();
+    let (mut resolving_open, mut failures_open) = (true, true);
     let outcome = loop {
         tokio::select! {
             biased;
@@ -59,6 +63,25 @@ pub async fn run(app: App, file: &Path) -> CliResult<()> {
                 break Err(CliError::new(Code::Interrupted, "interrumpido"));
             }
             Some(event) = streams.events.recv() => ending.observe(&event),
+            changed = resolving.changed(), if resolving_open => match changed {
+                Ok(()) => {
+                    if let Some(url) = resolving.borrow_and_update().as_deref() {
+                        status.message(&format!("resolviendo {url}…"));
+                    }
+                }
+                Err(_) => resolving_open = false,
+            },
+            changed = failures.changed(), if failures_open => match changed {
+                Ok(()) => {
+                    let failure = failures.borrow_and_update().clone();
+                    // Los fallos al reproducir llegan también como fin de archivo
+                    // (y se salta al siguiente); los de apertura no cargan nada.
+                    if let Some(failure) = failure.filter(|f| f.kind != FailureKind::Playback) {
+                        break Err(open_failure(&failure));
+                    }
+                }
+                Err(_) => failures_open = false,
+            },
             Some(line) = lines.recv() => match input::parse(&line) {
                 Ok(Some(Input::Quit)) => break Ok(()),
                 Ok(Some(cmd)) => {
@@ -99,6 +122,23 @@ pub async fn run(app: App, file: &Path) -> CliResult<()> {
         )),
         (outcome, _) => outcome,
     }
+}
+
+/// Error de la CLI para un fallo de apertura (URL, playlist).
+fn open_failure(failure: &PlaybackFailure) -> CliError {
+    let what = failure.path.display();
+    let message = match failure.kind {
+        FailureKind::ResolverMissing => format!(
+            "no se pudo reproducir {what}: {}. Para las URLs de sitios web hace falta yt-dlp \
+             (instálalo o indica su ruta en [ytdl] path)",
+            failure.message
+        ),
+        FailureKind::Resolve => format!("no se pudo resolver {what}: {}", failure.message),
+        FailureKind::Playlist | FailureKind::Playback => {
+            format!("no se pudo abrir {what}: {}", failure.message)
+        }
+    };
+    CliError::new(Code::Failure, message)
 }
 
 fn apply(service: &PlayerService, cmd: Input, state: &PlaybackState) -> antea_core::Result<()> {
