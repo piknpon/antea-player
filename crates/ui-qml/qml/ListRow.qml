@@ -17,6 +17,10 @@ Rectangle {
     property string icon
     /// Contenido opcional a la izquierda (p. ej. una miniatura).
     property Component leading: null
+    /// Dato secundario a la derecha (duración, nº de entradas).
+    property string detail
+    /// Recorte del texto (las URL sin título, por el medio).
+    property int elideMode: Text.ElideRight
     signal activated()
     signal doubleActivated()
 
@@ -54,7 +58,7 @@ Rectangle {
         Label {
             Layout.fillWidth: true
             text: row.text
-            elide: Text.ElideRight
+            elide: row.elideMode
             font.pixelSize: Theme.fontRow
             color: row.highlighted || row.current ? Theme.fg : Theme.fgMuted
         }
@@ -65,6 +69,13 @@ Rectangle {
             color: Theme.success
             font.pixelSize: Theme.fontSmall - 1
             font.letterSpacing: 1
+        }
+
+        Label {
+            visible: row.detail.length > 0
+            text: row.detail
+            color: Theme.fgMuted
+            font.pixelSize: Theme.fontSmall
         }
     }
 

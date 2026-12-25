@@ -76,7 +76,7 @@ impl PlayerService {
             .inner
             .ports
             .playlists
-            .save(name.to_owned(), items)
+            .save(name.to_owned(), items.clone())
             .await?;
         let mut session = lock(&self.inner.session);
         if session.list_id == list_id {
@@ -85,6 +85,10 @@ impl PlayerService {
                 name: Some(summary.name.clone()),
                 file: Some(summary.path.clone()),
             });
+            // Solo si nadie la editó mientras se escribía el archivo.
+            if session.playlist.items() == items.as_slice() {
+                session.playlist.mark_saved();
+            }
             self.inner.publish(session);
         }
         Ok(summary)

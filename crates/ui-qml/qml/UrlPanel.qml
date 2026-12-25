@@ -89,49 +89,15 @@ C.Popup {
                 border.width: 1
                 border.color: field.activeFocus ? Theme.primary : Theme.outline
 
-                TextInput {
+                LineInput {
                     id: field
                     anchors.fill: parent
                     anchors.leftMargin: 12
                     anchors.rightMargin: 12
-                    verticalAlignment: TextInput.AlignVCenter
-                    color: Theme.fg
-                    selectionColor: Theme.primary
-                    selectedTextColor: Theme.onPrimary
-                    font.family: Theme.font
-                    font.pixelSize: Theme.fontValue
-                    renderType: Text.NativeRendering
-                    clip: true
-                    selectByMouse: true
+                    placeholder: qsTr("Pega o escribe una URL…")
                     inputMethodHints: Qt.ImhUrlCharactersOnly | Qt.ImhNoAutoUppercase | Qt.ImhNoPredictiveText
-                    // Cursor fijo: sin parpadeo (§10).
-                    cursorDelegate: Rectangle {
-                        width: 2
-                        color: Theme.primary
-                        visible: field.cursorVisible
-                    }
-
                     onAccepted: panel.submit()
-                    Keys.onPressed: event => {
-                        const ctrlU = event.key === Qt.Key_U && (event.modifiers & Qt.ControlModifier);
-                        if (event.key !== Qt.Key_Escape && !ctrlU)
-                            return;
-                        event.accepted = true;
-                        if (field.text.length > 0)
-                            field.clear();
-                        else if (event.key === Qt.Key_Escape)
-                            panel.close();
-                    }
-
-                    Label {
-                        visible: field.text.length === 0
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: parent.width
-                        elide: Text.ElideRight
-                        text: qsTr("Pega o escribe una URL…")
-                        color: Theme.fgMuted
-                        font.pixelSize: Theme.fontValue
-                    }
+                    onCancelled: panel.close()
                 }
             }
 

@@ -832,7 +832,11 @@ async fn save_and_reopen_from_the_library() {
         "carpeta escaneada"
     );
 
+    f.service.move_item(1, 0);
+    assert!(f.service.with_playlist(Playlist::is_modified));
+    f.service.move_item(1, 0);
     let summary = f.service.save_playlist("serie").await.unwrap();
+    assert!(!f.service.with_playlist(Playlist::is_modified), "guardada");
     assert_eq!(summary.name, "serie");
     assert_eq!(
         origin(&f.service),

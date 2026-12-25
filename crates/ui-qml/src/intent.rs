@@ -36,6 +36,15 @@ pub enum UiIntent {
     LoadExternalSub(PathBuf),
     /// Pasa a la siguiente pista del tipo (los subtítulos pasan por "desactivados").
     CycleTrack(TrackKind),
+    /// Añade archivos, URLs o playlists al final de la lista.
+    AddItems(Vec<PathBuf>),
+    /// Quita la fila.
+    RemoveItem(usize),
+    /// Mueve una fila a otra posición.
+    MoveItem {
+        from: usize,
+        to: usize,
+    },
 }
 
 /// Encola una orden sin bloquear; si la cola está llena la descarta con `warn!`.
@@ -86,6 +95,20 @@ async fn execute(
         UiIntent::Next => return service.next().map(drop),
         UiIntent::Prev => return service.prev().map(drop),
         UiIntent::Jump(idx) => return service.jump(idx).map(drop),
+        UiIntent::AddItems(paths) => {
+            let mut canonical = Vec::with_capacity(paths.len());
+            for path in paths {
+                canonical.push(canonical_media_path(&path).await);
+            }
+            let added = service.add_items(canonical);
+            tracing::debug!(added, "entradas añadidas a la lista");
+            return Ok(());
+        }
+        UiIntent::RemoveItem(idx) => return service.remove_item(idx).map(drop),
+        UiIntent::MoveItem { from, to } => {
+            service.move_item(from, to);
+            return Ok(());
+        }
         UiIntent::PlayPause => PlayerCommand::PlayPause,
         UiIntent::Seek(secs) => PlayerCommand::Seek(SeekTarget::Absolute(
             std::time::Duration::from_secs_f64(secs.max(0.0)),

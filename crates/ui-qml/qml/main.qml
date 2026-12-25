@@ -112,7 +112,9 @@ Window {
         case "toggle-fullscreen": toggleFullscreen(); break;
         case "next-item": player.next(); break;
         case "prev-item": player.prev(); break;
-        case "toggle-playlist": playlistDrawer.opened ? playlistDrawer.close() : playlistDrawer.open(); break;
+        case "toggle-playlist": playlistDrawer.opened ? playlistDrawer.close() : playlistDrawer.openList(); break;
+        case "save-playlist": playlistDrawer.openSave(); break;
+        case "toggle-library": playlistDrawer.toggleLibrary(); break;
         case "show-tracks": osd.openTracks(); break;
         case "open-url": urlPanel.open(); break;
         case "quit": root.close(); break;
@@ -166,7 +168,7 @@ Window {
     Shortcut {
         sequences: [StandardKey.Open]
         // En el cajón sí vale (lo lista su pie); sobre los paneles, no.
-        enabled: !help.opened && !osd.tracksOpen && !urlPanel.opened
+        enabled: !help.opened && !osd.tracksOpen && !urlPanel.opened && playlistDrawer.prompt === ""
         onActivated: openDialog.open()
     }
 
@@ -259,7 +261,7 @@ Window {
         fullscreen: root.fullscreen
         failed: errorNotice.visible
         tip: root.tip
-        onPlaylistRequested: playlistDrawer.opened ? playlistDrawer.close() : playlistDrawer.open()
+        onPlaylistRequested: playlistDrawer.opened ? playlistDrawer.close() : playlistDrawer.openList()
         onFullscreenRequested: root.toggleFullscreen()
     }
 
@@ -569,7 +571,11 @@ Window {
             resumeNotice.show(position);
         }
         function onPlaybackFailed(file, message, kind) {
-            errorNotice.show(file, message, kind);
+            // Una lista que no se pudo abrir desde el cajón se avisa en su pie.
+            if (kind === 3 && playlistDrawer.opened)
+                playlistDrawer.fail(message);
+            else
+                errorNotice.show(file, message, kind);
         }
         function onResolvingChanged() {
             resolvingDelay.elapsed = false;

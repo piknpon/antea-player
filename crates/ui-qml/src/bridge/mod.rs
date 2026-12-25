@@ -9,6 +9,7 @@
 pub mod controller;
 pub mod graphics;
 pub mod keymap;
+pub mod library;
 pub mod palette;
 pub mod playlist;
 pub mod tracks;

@@ -83,6 +83,8 @@ pub struct Playlist {
     current: Option<usize>,
     repeat: RepeatMode,
     origin: PlaylistOrigin,
+    /// Editada desde que se abrió o se guardó (ver [`Playlist::is_modified`]).
+    modified: bool,
 }
 
 impl Playlist {
@@ -139,6 +141,17 @@ impl Playlist {
         self.origin = origin;
     }
 
+    /// `true` si se añadió, quitó o movió algo desde que se creó o desde
+    /// [`mark_saved`](Self::mark_saved). Completar metadatos no cuenta.
+    pub fn is_modified(&self) -> bool {
+        self.modified
+    }
+
+    /// La lista quedó guardada tal cual está.
+    pub fn mark_saved(&mut self) {
+        self.modified = false;
+    }
+
     /// `true` si admite edición (ver [`PlaylistOrigin::is_editable`]).
     pub fn is_editable(&self) -> bool {
         self.origin.is_editable()
@@ -166,6 +179,7 @@ impl Playlist {
         }
         self.paths.insert(item.path.clone());
         self.items.insert(idx, item);
+        self.modified = true;
         if let Some(cur) = self.current.as_mut().filter(|cur| **cur >= idx) {
             *cur += 1;
         }
@@ -181,6 +195,7 @@ impl Playlist {
         }
         let item = self.items.remove(idx);
         self.paths.remove(&item.path);
+        self.modified = true;
         let len = self.items.len();
         self.current = match self.current {
             Some(cur) if cur > idx => Some(cur - 1),
@@ -203,6 +218,7 @@ impl Playlist {
         }
         let item = self.items.remove(from);
         self.items.insert(to, item);
+        self.modified = true;
         self.current = self.current.map(|cur| match cur {
             cur if cur == from => to,
             cur if from < cur && cur <= to => cur - 1,
@@ -700,6 +716,28 @@ mod tests {
         assert!(p.next().is_none());
         p.set_repeat(RepeatMode::All);
         assert_eq!(p.next().map(|i| i.path.clone()), Some("/v/z.mkv".into()));
+    }
+
+    #[test]
+    fn edits_mark_the_list_as_modified() {
+        let mut p = manual(Some(0));
+        assert!(!p.is_modified());
+        assert!(p.update_meta(Path::new("/v/a.mkv"), Some("A".into()), None));
+        assert!(!p.is_modified(), "completar metadatos no cuenta");
+        assert!(!p.move_item(9, 0));
+        assert!(!p.is_modified(), "una edición rechazada no cuenta");
+        assert!(p.move_item(0, 1));
+        assert!(p.is_modified());
+        p.mark_saved();
+        assert!(!p.is_modified());
+        p.remove(0);
+        assert!(p.is_modified());
+        p.mark_saved();
+        p.push(item("z.mkv"));
+        assert!(p.is_modified());
+        let mut folder = three(RepeatMode::Off);
+        folder.extend_sorted([item("9.mkv")]);
+        assert!(!folder.is_modified(), "el escaneo no cuenta");
     }
 
     #[test]

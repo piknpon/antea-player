@@ -275,7 +275,7 @@ impl qobject::PlayerController {
 
 /// Texto del diálogo «Abrir URL» → URL: sin espacios alrededor y, si no
 /// trae esquema (`youtube.com/watch?v=…`), con `https://`.
-fn web_url(text: &str) -> Option<String> {
+pub(crate) fn web_url(text: &str) -> Option<String> {
     let text = text.trim();
     if text.is_empty() {
         None
@@ -287,7 +287,7 @@ fn web_url(text: &str) -> Option<String> {
 }
 
 /// `file:///a%20b.mkv` → `/a b.mkv`; rutas y otras URL se dejan tal cual.
-fn local_path(url: &QString) -> PathBuf {
+pub(crate) fn local_path(url: &QString) -> PathBuf {
     let text = String::from(url);
     if text.starts_with("file:") {
         if let Some(local) = QUrl::from(url).to_local_file() {

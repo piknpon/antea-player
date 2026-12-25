@@ -32,9 +32,23 @@ C.Popup {
                 fixed(qsTr("Volver al inicio tras reanudar"), "R")
             ]],
             [qsTr("LISTA"), [
-                row(qsTr("Lista de la carpeta"), "toggle-playlist"),
+                row(qsTr("Lista de reproducción"), "toggle-playlist"),
+                row(qsTr("Biblioteca de listas"), "toggle-library"),
+                row(qsTr("Guardar la lista"), "save-playlist"),
                 row(qsTr("Siguiente"), "next-item"),
                 row(qsTr("Anterior"), "prev-item")
+            ]],
+            [qsTr("EN LA LISTA"), [
+                fixed(qsTr("Reordenar"), "J  K"),
+                fixed(qsTr("Quitar de la lista"), "d  supr"),
+                fixed(qsTr("Añadir una URL"), "a"),
+                fixed(qsTr("Añadir archivos"), "o"),
+                fixed(qsTr("Cambiar de vista"), "tab  b")
+            ]],
+            [qsTr("EN LA BIBLIOTECA"), [
+                fixed(qsTr("Abrir la lista"), "enter"),
+                fixed(qsTr("Renombrar"), "r"),
+                fixed(qsTr("Borrar (dos veces)"), "x")
             ]],
             [qsTr("PISTAS"), [
                 row(qsTr("Panel de pistas"), "show-tracks"),

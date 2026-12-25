@@ -13,6 +13,7 @@ const ICONS: &[&str] = &[
     "film",
     "folder",
     "help-circle",
+    "library",
     "link",
     "list-video",
     "maximize",
@@ -43,6 +44,8 @@ fn main() {
             "qml/OsdButton.qml",
             "qml/OsdSlider.qml",
             "qml/ListRow.qml",
+            "qml/OptionChip.qml",
+            "qml/LineInput.qml",
         ]);
     let icons: Vec<String> = ICONS
         .iter()
@@ -60,6 +63,7 @@ fn main() {
             "src/bridge/controller.rs",
             "src/bridge/graphics.rs",
             "src/bridge/keymap.rs",
+            "src/bridge/library.rs",
             "src/bridge/palette.rs",
             "src/bridge/playlist.rs",
             "src/bridge/tracks.rs",
