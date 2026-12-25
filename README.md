@@ -2,7 +2,7 @@
 
 Reproductor de video nativo y pequeño: `libmpv` decodifica en GPU y renderiza directo sobre
 QML (zero-copy). Reglas de arquitectura y su verificación: [`docs/audit.md`](docs/audit.md) ·
-rendimiento: [`docs/performance.md`](docs/performance.md) · QA: [`docs/qa-v0.1.md`](docs/qa-v0.1.md) ·
+rendimiento: [`docs/performance.md`](docs/performance.md) · QA: [`docs/qa-v0.2.md`](docs/qa-v0.2.md) (v0.1: [`qa-v0.1.md`](docs/qa-v0.1.md)) ·
 cambios: [`CHANGELOG.md`](CHANGELOG.md).
 
 ## Estructura
@@ -92,7 +92,7 @@ cosas más:
   borre las bibliotecas con las que se enlazó.
 
 Binarios release (`lto = "thin"`, `strip = true`, enlazados dinámicamente con libmpv y Qt):
-`antea-player` 4,7 MiB y `antea-cli` 3,3 MiB. Rendimiento medido en
+`antea-player` 5,3 MiB y `antea-cli` 3,8 MiB. Rendimiento medido en
 [`docs/performance.md`](docs/performance.md).
 
 ## Uso

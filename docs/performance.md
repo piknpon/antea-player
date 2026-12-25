@@ -16,13 +16,13 @@ XDG aislado (sin config ni resume del usuario) y con `--no-resume`.
 
 | Presupuesto | Objetivo | Resultado | Estado |
 |---|---|---|---|
-| Primer frame de video en la GUI (arranque → `render()` con frame nuevo) | < 300 ms en local | 222 ms (v0.1.0; 185 ms tras T06-04) | ✅ |
-| Carga en la CLI headless (arranque → `FileLoaded`) | < 300 ms | 89 ms | ✅ |
+| Primer frame de video en la GUI (arranque → `render()` con frame nuevo) | < 300 ms en local | 245 ms (v0.2; 222 ms en v0.1.0) | ✅ |
+| Carga en la CLI headless (arranque → `FileLoaded`) | < 300 ms | 87 ms (v0.2; 89 ms en v0.1.0) | ✅ |
 | Carpeta con 500 archivos frente a 1 (lazy loading, §3) | ± 10 % | CLI −3,4 % · GUI −1,4 % · hyperfine −0,6 % | ✅ |
-| Memoria de la GUI en reposo | < 150 MiB | PSS 115 MiB (VmRSS 201) | ✅ en PSS, ❌ en VmRSS |
-| Memoria de la GUI reproduciendo 1080p | < 150 MiB | PSS 147 MiB (VmRSS 234) | ✅ desde T06-04 (antes 162 MiB); margen justo |
+| Memoria de la GUI en reposo | < 150 MiB | PSS 117,7 MiB (VmRSS 208; v0.2) | ✅ en PSS, ❌ en VmRSS |
+| Memoria de la GUI reproduciendo 1080p | < 150 MiB | PSS 147,5 MiB (VmRSS 241; v0.2, tras crear bajo demanda los paneles nuevos) | ✅ margen justo |
 | Memoria de la CLI headless reproduciendo 1080p | < 150 MiB | VmRSS 144 MiB (PSS 95) | ✅ |
-| Binario release | `lto = "thin"`, `codegen-units = 1`, `strip = true` | aplicados: GUI 4,7 MiB, CLI 3,3 MiB (v0.1.0) | ✅ |
+| Binario release | `lto = "thin"`, `codegen-units = 1`, `strip = true` | aplicados: GUI 5,3 MiB, CLI 3,8 MiB (v0.2) | ✅ |
 
 ### Cómo se mide
 

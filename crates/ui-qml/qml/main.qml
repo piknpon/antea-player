@@ -14,7 +14,7 @@ Window {
 
     readonly property bool fullscreen: visibility === Window.FullScreen
     /// Con un panel abierto solo valen sus teclas (DESIGN §8).
-    readonly property bool overlayOpen: playlistDrawer.opened || osd.tracksOpen || help.opened || urlPanel.opened
+    readonly property bool overlayOpen: playlistDrawer.opened || osd.tracksOpen || help.opened || root.urlPanelOpen
 
     /// acción → teclas legibles, construido desde KeymapModel (config.toml).
     property var keyMap: ({})
@@ -67,6 +67,9 @@ Window {
             ["Private video", qsTr("video privado")],
             ["Video unavailable", qsTr("video no disponible")],
             ["This video is unavailable", qsTr("video no disponible")],
+            // Los de red primero: «Unable to download …» también los acompaña.
+            ["Network is unreachable", qsTr("sin conexión")],
+            ["Temporary failure in name resolution", qsTr("sin conexión")],
             ["Unable to download webpage", qsTr("no se pudo descargar la página")],
             ["Sign in to confirm", qsTr("requiere iniciar sesión")],
             ["is not a valid URL", qsTr("URL no válida")]
@@ -116,7 +119,7 @@ Window {
         case "save-playlist": playlistDrawer.openSave(); break;
         case "toggle-library": playlistDrawer.toggleLibrary(); break;
         case "show-tracks": osd.openTracks(); break;
-        case "open-url": urlPanel.open(); break;
+        case "open-url": root.openUrlPanel(); break;
         case "quit": root.close(); break;
         default: console.warn("acción desconocida:", action);
         }
@@ -150,6 +153,8 @@ Window {
             guardNotice.visible = false;
         }
     }
+
+    property alias controller: player
 
     PlayerController {
         id: player
@@ -196,7 +201,7 @@ Window {
     Shortcut {
         sequences: [StandardKey.Open]
         // En el cajón sí vale (lo lista su pie); sobre los paneles, no.
-        enabled: !help.opened && !osd.tracksOpen && !urlPanel.opened && playlistDrawer.prompt === ""
+        enabled: !help.opened && !osd.tracksOpen && !root.urlPanelOpen && playlistDrawer.prompt === ""
         onActivated: {
             if (root.guardUnsaved("open-file", qsTr("pulsa ctrl+o otra vez para abrir otro archivo")))
                 openDialog.open();
@@ -311,11 +316,22 @@ Window {
         seekStep: root.seekStep
     }
 
-    UrlPanel {
-        id: urlPanel
-        player: player
-        unsaved: playlistDrawer.unsaved
-        onClosed: osd.poke()
+    // Se crea la primera vez que se abre (memoria en reposo, §10).
+    Loader {
+        id: urlPanelLoader
+        active: false
+        sourceComponent: UrlPanel {
+            // Dentro del Component, `player` sería la propia propiedad del panel.
+            player: root.controller
+            unsaved: playlistDrawer.unsaved
+            onClosed: osd.poke()
+        }
+    }
+    readonly property bool urlPanelOpen: urlPanelLoader.item ? urlPanelLoader.item.opened : false
+
+    function openUrlPanel() {
+        urlPanelLoader.active = true;
+        urlPanelLoader.item.open();
     }
 
     // Respuesta al arrastrar un archivo: velo y marco de acento.

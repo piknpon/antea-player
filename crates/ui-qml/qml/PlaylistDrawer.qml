@@ -250,21 +250,36 @@ C.Drawer {
         }
     }
 
-    FileDialog {
-        id: addDialog
-        title: qsTr("Añadir videos")
-        fileMode: FileDialog.OpenFiles
-        nameFilters: [
-            qsTr("Videos (*.mkv *.mp4 *.webm *.avi *.mov *.m4v *.ts *.m2ts *.mpg *.mpeg *.wmv *.flv *.ogv)"),
-            qsTr("Listas (*.m3u *.m3u8)"),
-            qsTr("Todos (*)")
-        ]
-        onAccepted: {
-            drawer.followNew = true;
-            playlist.addFiles(selectedFiles.map(url => url.toString()).join("\n"));
-            drawer.focusBody();
+    // Se crea la primera vez que se pulsa `o`.
+    Loader {
+        id: addDialogLoader
+        active: false
+        sourceComponent: addDialogComponent
+    }
+
+    function openAddDialog() {
+        addDialogLoader.active = true;
+        addDialogLoader.item.open();
+    }
+
+    Component {
+        id: addDialogComponent
+
+        FileDialog {
+            title: qsTr("Añadir videos")
+            fileMode: FileDialog.OpenFiles
+            nameFilters: [
+                qsTr("Videos (*.mkv *.mp4 *.webm *.avi *.mov *.m4v *.ts *.m2ts *.mpg *.mpeg *.wmv *.flv *.ogv)"),
+                qsTr("Listas (*.m3u *.m3u8)"),
+                qsTr("Todos (*)")
+            ]
+            onAccepted: {
+                drawer.followNew = true;
+                playlist.addFiles(selectedFiles.map(url => url.toString()).join("\n"));
+                drawer.focusBody();
+            }
+            onRejected: drawer.focusBody()
         }
-        onRejected: drawer.focusBody()
     }
 
     onOpened: {
@@ -347,7 +362,7 @@ C.Drawer {
                     else if (t === "a")
                         drawer.startPrompt("add-url");
                     else if (t === "o")
-                        addDialog.open();
+                        drawer.openAddDialog();
                     else
                         event.accepted = false;
                 } else {
