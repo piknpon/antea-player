@@ -9,6 +9,6 @@ Icon=antea-player
 Terminal=false
 Categories=AudioVideo;Video;Player;Qt;
 Keywords=video;reproductor;player;mpv;película;
-MimeType=video/mp4;video/x-m4v;video/x-matroska;video/webm;video/x-msvideo;video/avi;video/quicktime;video/mpeg;video/mp2t;video/x-mpegts;video/x-ms-wmv;video/x-flv;video/ogg;video/3gpp;video/3gpp2;video/x-ogm+ogg;application/x-matroska;
+MimeType=video/mp4;video/x-m4v;video/x-matroska;video/webm;video/x-msvideo;video/avi;video/quicktime;video/mpeg;video/mp2t;video/x-mpegts;video/x-ms-wmv;video/x-flv;video/ogg;video/3gpp;video/3gpp2;video/x-ogm+ogg;application/x-matroska;audio/x-mpegurl;audio/mpegurl;application/vnd.apple.mpegurl;application/x-mpegurl;
 StartupNotify=true
 StartupWMClass=antea-player

@@ -15,6 +15,7 @@ path = "src/main.rs"
 antea-core.workspace = true
 antea-mpv-backend.workspace = true
 antea-storage.workspace = true
+antea-ytdl.workspace = true
 tokio-util.workspace = true
 cxx = "1"
 cxx-qt = "0.10"

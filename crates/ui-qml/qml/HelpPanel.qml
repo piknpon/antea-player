@@ -44,6 +44,7 @@ C.Popup {
             ]],
             [qsTr("VENTANA"), [
                 fixed(qsTr("Abrir archivo"), "ctrl+o"),
+                row(qsTr("Abrir URL"), "open-url"),
                 row(qsTr("Pantalla completa"), "toggle-fullscreen"),
                 fixed(qsTr("Salir de pantalla completa"), "esc"),
                 fixed(qsTr("Esta ayuda"), "?  f1"),

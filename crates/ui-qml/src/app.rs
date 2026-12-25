@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use antea_core::config::Config;
 use antea_core::model::TrackInfo;
-use antea_core::ports::{ConfigStore, MediaLibraryStore, NoResolver, PlaybackEngine};
+use antea_core::ports::{ConfigStore, MediaLibraryStore, PlaybackEngine};
 use antea_core::reload::spawn_hot_reload;
 use antea_core::service::{PlayerService, Ports, ServiceStreams};
 use antea_mpv_backend::{EngineMode, MpvEngine};
@@ -13,6 +13,7 @@ use antea_storage::watch::DEBOUNCE;
 use antea_storage::{
     AppPaths, FsMediaLibrary, FsPlaylistStore, FsWatcher, Palette, PaletteWatcher, TomlConfigStore,
 };
+use antea_ytdl::YtDlpResolver;
 use tokio::runtime::Handle;
 use tokio::sync::{mpsc, watch};
 use tokio_util::sync::CancellationToken;
@@ -20,7 +21,7 @@ use tokio_util::sync::CancellationToken;
 use crate::intent::{self, UiIntent, INTENT_CAPACITY};
 use crate::video;
 
-/// Argumentos de `antea-player [--config PATH] [--no-resume] [ARCHIVO]`.
+/// Argumentos de `antea-player [--config PATH] [--no-resume] [ARCHIVO | PLAYLIST | URL]`.
 #[derive(Debug, Default, Clone)]
 pub struct Args {
     pub config: Option<PathBuf>,
@@ -59,7 +60,8 @@ impl Args {
     }
 }
 
-pub const USAGE: &str = "uso: antea-player [--config RUTA] [--no-resume] [--version] [ARCHIVO]";
+pub const USAGE: &str =
+    "uso: antea-player [--config RUTA] [--no-resume] [--version] [ARCHIVO | PLAYLIST.m3u8 | URL]";
 
 /// `--no-resume` aplicado sobre la config del archivo.
 struct GuiConfig {
@@ -147,12 +149,13 @@ impl GuiApp {
         );
         video::set_engine(Arc::clone(&engine));
         let library: Arc<dyn MediaLibraryStore> = Arc::new(FsMediaLibrary::new(&paths));
+        let resolver = Arc::new(YtDlpResolver::new(&config.current().ytdl));
         let service = PlayerService::new(
             Ports {
                 engine: engine.clone(),
                 library,
                 config,
-                resolver: Arc::new(NoResolver),
+                resolver,
                 playlists: Arc::new(FsPlaylistStore::new(&paths.playlists_dir)),
             },
             runtime.clone(),

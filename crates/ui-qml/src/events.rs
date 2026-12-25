@@ -6,8 +6,8 @@
 
 use std::time::{Duration, Instant};
 
-use antea_core::model::{PlayerEvent, TrackInfo};
-use antea_core::service::ServiceStreams;
+use antea_core::model::{is_remote, PlayerEvent, TrackInfo};
+use antea_core::service::{FailureKind, PlaybackFailure, ServiceStreams};
 use cxx_qt::CxxQtThread;
 use cxx_qt_lib::QString;
 use tokio_util::sync::CancellationToken;
@@ -33,6 +33,12 @@ pub async fn run(
         None => (tokio::sync::watch::channel(None).1, false),
     };
     failures.borrow_and_update();
+    // URL en resolución con yt-dlp («Resolviendo…» en la ventana).
+    let (mut resolving, mut resolving_open) = match context() {
+        Some(ctx) => (ctx.service.subscribe_resolving(), true),
+        None => (tokio::sync::watch::channel(None).1, false),
+    };
+    resolving.borrow_and_update();
     let mut sync = UiSync::default();
     let mut stats = UpdateStats::default();
     let push = |diff: UiDiff, stats: &mut UpdateStats| {
@@ -96,25 +102,30 @@ pub async fn run(
                     let failure = failures.borrow_and_update().clone();
                     match failure {
                         Some(failure) => {
-                            let file = failure
-                                .path
-                                .file_name()
-                                .map_or_else(
-                                    || failure.path.display().to_string(),
-                                    |name| name.to_string_lossy().into_owned(),
-                                );
-                            let message = failure.message;
+                            let (file, message, kind) = failure_args(&failure);
                             thread
                                 .queue(move |controller| {
                                     controller.playback_failed(
                                         QString::from(file.as_str()),
                                         QString::from(message.as_str()),
+                                        kind,
                                     );
                                 })
                                 .is_ok()
                         }
                         None => true,
                     }
+                }
+            }
+            changed = resolving.changed(), if resolving_open => {
+                if changed.is_err() {
+                    resolving_open = false;
+                    true
+                } else {
+                    let url = resolving.borrow_and_update().clone();
+                    thread
+                        .queue(move |controller| controller.set_resolving_url(url.as_deref()))
+                        .is_ok()
                 }
             }
             event = streams.events.recv() => match event {
@@ -190,4 +201,24 @@ fn publish_tracks(tracks: &[TrackInfo]) {
             }
         });
     }
+}
+
+/// Argumentos de `playbackFailed`: qué mostrar (nombre de archivo o URL
+/// completa), el motivo y el tipo (ver la señal en `controller.rs`).
+fn failure_args(failure: &PlaybackFailure) -> (String, String, i32) {
+    let file = if is_remote(&failure.path) {
+        failure.path.display().to_string()
+    } else {
+        failure.path.file_name().map_or_else(
+            || failure.path.display().to_string(),
+            |name| name.to_string_lossy().into_owned(),
+        )
+    };
+    let kind = match failure.kind {
+        FailureKind::Playback => 0,
+        FailureKind::Resolve => 1,
+        FailureKind::ResolverMissing => 2,
+        FailureKind::Playlist => 3,
+    };
+    (file, failure.message.clone(), kind)
 }

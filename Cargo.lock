@@ -127,6 +127,7 @@ dependencies = [
  "antea-core",
  "antea-mpv-backend",
  "antea-storage",
+ "antea-ytdl",
  "cxx",
  "cxx-qt",
  "cxx-qt-build",

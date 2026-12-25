@@ -207,8 +207,9 @@ async fn read_tail(mut reader: impl AsyncRead + Unpin) -> Result<Vec<u8>, Error>
     }
 }
 
-/// Último `ERROR: …` de yt-dlp (sin el prefijo) o, si no hay, la última
-/// línea no vacía.
+/// Último `ERROR: …` de yt-dlp o, si no hay, la última línea no vacía; sin
+/// los prefijos de la herramienta (`ERROR:`, `[extractor] id:`), para que la
+/// UI pueda reconocer y traducir los motivos habituales.
 fn error_message(stderr: &[u8]) -> Option<String> {
     let text = String::from_utf8_lossy(stderr);
     let lines: Vec<&str> = text
@@ -221,7 +222,21 @@ fn error_message(stderr: &[u8]) -> Option<String> {
         .rev()
         .find_map(|line| line.strip_prefix("ERROR:"))
         .or_else(|| lines.last().copied())
-        .map(|line| line.trim().to_owned())
+        .map(|line| strip_extractor(line.trim()).to_owned())
+}
+
+/// `[youtube] abc: Video unavailable` → `Video unavailable`.
+fn strip_extractor(message: &str) -> &str {
+    let Some(rest) = message.strip_prefix('[') else {
+        return message;
+    };
+    let Some((_, rest)) = rest.split_once("] ") else {
+        return message;
+    };
+    match rest.split_once(": ") {
+        Some((_, reason)) if !reason.trim().is_empty() => reason.trim(),
+        _ => message,
+    }
 }
 
 #[cfg(test)]
@@ -302,10 +317,10 @@ esac
     #[tokio::test]
     async fn failures_carry_the_ytdlp_message() {
         let err = resolve("https://fake/fail").await.unwrap_err();
-        assert_eq!(err.to_string(), "[youtube] abc: Video unavailable");
+        assert_eq!(err.to_string(), "Video unavailable");
         assert_eq!(
             antea_core::Error::from(err),
-            antea_core::Error::Resolve("[youtube] abc: Video unavailable".into())
+            antea_core::Error::Resolve("Video unavailable".into())
         );
         let err = resolve("https://fake/silent-fail").await.unwrap_err();
         assert_eq!(err.to_string(), "yt-dlp terminó con el código 3");
@@ -394,5 +409,14 @@ esac
             Some("final")
         );
         assert_eq!(error_message(b""), None);
+        assert_eq!(
+            error_message(b"ERROR: [youtube] abc: Private video. Sign in").as_deref(),
+            Some("Private video. Sign in")
+        );
+        assert_eq!(
+            error_message(b"ERROR: Unsupported URL: https://x").as_deref(),
+            Some("Unsupported URL: https://x")
+        );
+        assert_eq!(error_message(b"ERROR: [raro]").as_deref(), Some("[raro]"));
     }
 }

@@ -100,41 +100,46 @@
     </message>
     <message>
         <location filename="../qml/HelpPanel.qml" line="47"/>
+        <source>Abrir URL</source>
+        <translation>Open URL</translation>
+    </message>
+    <message>
+        <location filename="../qml/HelpPanel.qml" line="48"/>
         <source>Pantalla completa</source>
         <translation>Fullscreen</translation>
     </message>
     <message>
-        <location filename="../qml/HelpPanel.qml" line="48"/>
+        <location filename="../qml/HelpPanel.qml" line="49"/>
         <source>Salir de pantalla completa</source>
         <translation>Exit fullscreen</translation>
     </message>
     <message>
-        <location filename="../qml/HelpPanel.qml" line="49"/>
+        <location filename="../qml/HelpPanel.qml" line="50"/>
         <source>Esta ayuda</source>
         <translation>This help</translation>
     </message>
     <message>
-        <location filename="../qml/HelpPanel.qml" line="50"/>
+        <location filename="../qml/HelpPanel.qml" line="51"/>
         <source>Salir</source>
         <translation>Quit</translation>
     </message>
     <message>
-        <location filename="../qml/HelpPanel.qml" line="104"/>
+        <location filename="../qml/HelpPanel.qml" line="105"/>
         <source>ATAJOS</source>
         <translation>SHORTCUTS</translation>
     </message>
     <message>
-        <location filename="../qml/HelpPanel.qml" line="184"/>
+        <location filename="../qml/HelpPanel.qml" line="185"/>
         <source>Los atajos se cambian en [keybindings] de config.toml.</source>
         <translation>Shortcuts are configured in [keybindings] of config.toml.</translation>
     </message>
     <message>
-        <location filename="../qml/HelpPanel.qml" line="190"/>
+        <location filename="../qml/HelpPanel.qml" line="191"/>
         <source>j k desplazar · </source>
         <translation>j k scroll · </translation>
     </message>
     <message>
-        <location filename="../qml/HelpPanel.qml" line="190"/>
+        <location filename="../qml/HelpPanel.qml" line="191"/>
         <source>q esc ? f1 cerrar</source>
         <translation>q esc ? f1 close</translation>
     </message>
@@ -166,11 +171,6 @@
     </message>
     <message>
         <location filename="../qml/Osd.qml" line="117"/>
-        <source>CARGANDO</source>
-        <translation>LOADING</translation>
-    </message>
-    <message>
-        <location filename="../qml/Osd.qml" line="117"/>
         <source>FALLO</source>
         <translation>FAILED</translation>
     </message>
@@ -178,6 +178,11 @@
         <location filename="../qml/Osd.qml" line="117"/>
         <source>TERMINADO</source>
         <translation>ENDED</translation>
+    </message>
+    <message>
+        <location filename="../qml/Osd.qml" line="117"/>
+        <source>CARGANDO…</source>
+        <translation>LOADING…</translation>
     </message>
     <message>
         <location filename="../qml/Osd.qml" line="181"/>
@@ -317,6 +322,34 @@
     </message>
 </context>
 <context>
+    <name>UrlPanel</name>
+    <message>
+        <location filename="../qml/UrlPanel.qml" line="67"/>
+        <source>ABRIR URL</source>
+        <translation>OPEN URL</translation>
+    </message>
+    <message>
+        <location filename="../qml/UrlPanel.qml" line="131"/>
+        <source>Pega o escribe una URL…</source>
+        <translation>Paste or type a URL…</translation>
+    </message>
+    <message>
+        <location filename="../qml/UrlPanel.qml" line="141"/>
+        <source>YouTube y los demás sitios que admite yt-dlp.</source>
+        <translation>YouTube and the other sites yt-dlp supports.</translation>
+    </message>
+    <message>
+        <location filename="../qml/UrlPanel.qml" line="149"/>
+        <source>enter abrir · ctrl+u esc borrar</source>
+        <translation>enter open · ctrl+u esc clear</translation>
+    </message>
+    <message>
+        <location filename="../qml/UrlPanel.qml" line="149"/>
+        <source>ctrl+v pegar · esc cerrar</source>
+        <translation>ctrl+v paste · esc close</translation>
+    </message>
+</context>
+<context>
     <name>main</name>
     <message>
         <location filename="../qml/main.qml" line="28"/>
@@ -364,47 +397,103 @@
         <translation>video output could not be started</translation>
     </message>
     <message>
-        <location filename="../qml/main.qml" line="147"/>
+        <location filename="../qml/main.qml" line="66"/>
+        <source>sitio no admitido</source>
+        <translation>unsupported site</translation>
+    </message>
+    <message>
+        <location filename="../qml/main.qml" line="67"/>
+        <source>video privado</source>
+        <translation>private video</translation>
+    </message>
+    <message>
+        <location filename="../qml/main.qml" line="68"/>
+        <location filename="../qml/main.qml" line="69"/>
+        <source>video no disponible</source>
+        <translation>video unavailable</translation>
+    </message>
+    <message>
+        <location filename="../qml/main.qml" line="71"/>
+        <source>requiere iniciar sesión</source>
+        <translation>sign-in required</translation>
+    </message>
+    <message>
+        <location filename="../qml/main.qml" line="72"/>
+        <source>URL no válida</source>
+        <translation>invalid URL</translation>
+    </message>
+    <message>
+        <location filename="../qml/main.qml" line="175"/>
         <source>Abrir video</source>
         <translation>Open video</translation>
     </message>
     <message>
-        <location filename="../qml/main.qml" line="149"/>
+        <location filename="../qml/main.qml" line="177"/>
         <source>Videos (*.mkv *.mp4 *.webm *.avi *.mov *.m4v *.ts *.m2ts *.mpg *.mpeg *.wmv *.flv *.ogv)</source>
         <translation>Videos (*.mkv *.mp4 *.webm *.avi *.mov *.m4v *.ts *.m2ts *.mpg *.mpeg *.wmv *.flv *.ogv)</translation>
     </message>
     <message>
-        <location filename="../qml/main.qml" line="150"/>
+        <location filename="../qml/main.qml" line="178"/>
         <source>Todos (*)</source>
         <translation>All (*)</translation>
     </message>
     <message>
-        <location filename="../qml/main.qml" line="174"/>
+        <location filename="../qml/main.qml" line="202"/>
         <source>Sin video</source>
         <translation>No video</translation>
     </message>
     <message>
-        <location filename="../qml/main.qml" line="179"/>
-        <source>arrastra un archivo aquí · ctrl+o abrir · ? atajos · q salir</source>
-        <translation>drop a file here · ctrl+o open · ? shortcuts · q quit</translation>
+        <location filename="../qml/main.qml" line="209"/>
+        <source>arrastra un archivo o una URL · ctrl+o archivo · %1 URL · ? atajos · %2 salir</source>
+        <translation>drop a file or a URL · ctrl+o file · %1 URL · ? shortcuts · %2 quit</translation>
     </message>
     <message>
-        <location filename="../qml/main.qml" line="247"/>
+        <location filename="../qml/main.qml" line="469"/>
+        <source>NO SE PUDO ABRIR LA URL</source>
+        <translation>COULD NOT OPEN THE URL</translation>
+    </message>
+    <message>
+        <location filename="../qml/main.qml" line="470"/>
+        <source>FALTA YT-DLP</source>
+        <translation>YT-DLP MISSING</translation>
+    </message>
+    <message>
+        <location filename="../qml/main.qml" line="470"/>
+        <source>NO SE PUDO ABRIR LA LISTA</source>
+        <translation>COULD NOT OPEN THE PLAYLIST</translation>
+    </message>
+    <message>
+        <location filename="../qml/main.qml" line="480"/>
+        <source>instálalo o indica su ruta en [ytdl] path</source>
+        <translation>install it or set its path in [ytdl] path</translation>
+    </message>
+    <message>
+        <location filename="../qml/main.qml" line="299"/>
         <source>Suelta para reproducir</source>
         <translation>Drop to play</translation>
     </message>
     <message>
-        <location filename="../qml/main.qml" line="299"/>
+        <location filename="../qml/main.qml" line="70"/>
+        <source>no se pudo descargar la página</source>
+        <translation>could not download the page</translation>
+    </message>
+    <message>
+        <location filename="../qml/main.qml" line="342"/>
+        <source>RESOLVIENDO…</source>
+        <translation>RESOLVING…</translation>
+    </message>
+    <message>
+        <location filename="../qml/main.qml" line="404"/>
         <source>REANUDADO</source>
         <translation>RESUMED</translation>
     </message>
     <message>
-        <location filename="../qml/main.qml" line="330"/>
+        <location filename="../qml/main.qml" line="435"/>
         <source>R desde el inicio</source>
         <translation>R from the start</translation>
     </message>
     <message>
-        <location filename="../qml/main.qml" line="393"/>
+        <location filename="../qml/main.qml" line="469"/>
         <source>NO SE PUDO REPRODUCIR</source>
         <translation>COULD NOT PLAY</translation>
     </message>

@@ -24,11 +24,16 @@ pub mod qobject {
         #[qproperty(QString, title, READ, NOTIFY)]
         #[qproperty(QString, hwdec, READ, NOTIFY)]
         #[qproperty(i32, status, READ, NOTIFY)]
+        /// URL que se está resolviendo con yt-dlp (vacía si ninguna).
+        #[qproperty(QString, resolving, READ, NOTIFY)]
         type PlayerController = super::PlayerControllerRust;
 
-        /// Abre un archivo (ruta local o URL `file://`).
+        /// Abre un archivo, una playlist o una URL (ruta local, `file://` o `http(s)://`).
         #[qinvokable]
         fn open(self: &PlayerController, url: &QString);
+        /// Abre lo escrito en el diálogo «Abrir URL» (sin esquema se supone `https://`).
+        #[qinvokable]
+        fn open_url(self: &PlayerController, text: &QString);
         #[qinvokable]
         fn play_pause(self: &PlayerController);
         /// Salta a `seconds` desde el inicio.
@@ -61,10 +66,16 @@ pub mod qobject {
         /// Se aplicó un punto de reproducción guardado (segundos).
         #[qsignal]
         fn resumed(self: Pin<&mut PlayerController>, position: f64);
-        /// No se pudo reproducir `file` (nombre del archivo); `message` es el
-        /// motivo del motor (puede estar vacío).
+        /// No se pudo reproducir `file` (nombre del archivo o URL); `message` es
+        /// el motivo (puede estar vacío). `kind`: 0 reproducción, 1 URL no
+        /// resoluble, 2 falta yt-dlp, 3 playlist ilegible o vacía.
         #[qsignal]
-        fn playback_failed(self: Pin<&mut PlayerController>, file: QString, message: QString);
+        fn playback_failed(
+            self: Pin<&mut PlayerController>,
+            file: QString,
+            message: QString,
+            kind: i32,
+        );
         /// El guardado final terminó: la ventana ya puede cerrarse.
         #[qsignal]
         fn shutdown_finished(self: Pin<&mut PlayerController>);
@@ -99,6 +110,7 @@ pub struct PlayerControllerRust {
     title: QString,
     hwdec: QString,
     status: i32,
+    resolving: QString,
 }
 
 impl Default for PlayerControllerRust {
@@ -112,6 +124,7 @@ impl Default for PlayerControllerRust {
             title: QString::default(),
             hwdec: QString::default(),
             status: 0,
+            resolving: QString::default(),
         }
     }
 }
@@ -163,6 +176,12 @@ impl qobject::PlayerController {
             self.as_mut().hwdec_changed();
         }
     }
+
+    /// URL en resolución (`None` al terminar), desde el puente de eventos.
+    pub(crate) fn set_resolving_url(mut self: Pin<&mut Self>, url: Option<&str>) {
+        self.as_mut().rust_mut().resolving = QString::from(url.unwrap_or_default());
+        self.as_mut().resolving_changed();
+    }
 }
 
 impl qobject::PlayerController {
@@ -177,6 +196,13 @@ impl qobject::PlayerController {
 
     pub fn open(&self, url: &QString) {
         self.send(UiIntent::Open(local_path(url)));
+    }
+
+    pub fn open_url(&self, text: &QString) {
+        match web_url(&String::from(text)) {
+            Some(url) => self.send(UiIntent::Open(PathBuf::from(url))),
+            None => tracing::debug!("URL vacía; no se abre nada"),
+        }
     }
 
     pub fn play_pause(&self) {
@@ -247,6 +273,19 @@ impl qobject::PlayerController {
     }
 }
 
+/// Texto del diálogo «Abrir URL» → URL: sin espacios alrededor y, si no
+/// trae esquema (`youtube.com/watch?v=…`), con `https://`.
+fn web_url(text: &str) -> Option<String> {
+    let text = text.trim();
+    if text.is_empty() {
+        None
+    } else if text.contains("://") {
+        Some(text.to_owned())
+    } else {
+        Some(format!("https://{text}"))
+    }
+}
+
 /// `file:///a%20b.mkv` → `/a b.mkv`; rutas y otras URL se dejan tal cual.
 fn local_path(url: &QString) -> PathBuf {
     let text = String::from(url);
@@ -287,5 +326,24 @@ fn track_kind(code: i32) -> Option<TrackKind> {
             tracing::warn!(kind = other, "tipo de pista desconocido");
             None
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn typed_urls_get_a_scheme() {
+        assert_eq!(
+            web_url("  https://youtu.be/x \n").as_deref(),
+            Some("https://youtu.be/x")
+        );
+        assert_eq!(
+            web_url("youtube.com/watch?v=x").as_deref(),
+            Some("https://youtube.com/watch?v=x")
+        );
+        assert_eq!(web_url("rtsp://cam/1").as_deref(), Some("rtsp://cam/1"));
+        assert_eq!(web_url("   "), None);
     }
 }

@@ -114,7 +114,7 @@ Item {
             Label {
                 readonly property bool failedHere: osd.failed && osd.player.status === 4
                 visible: osd.player.status === 1 || osd.player.status === 4
-                text: osd.player.status === 1 ? qsTr("CARGANDO") : (failedHere ? qsTr("FALLO") : qsTr("TERMINADO"))
+                text: osd.player.status === 1 ? qsTr("CARGANDO…") : (failedHere ? qsTr("FALLO") : qsTr("TERMINADO"))
                 color: osd.player.status === 1 ? Theme.tertiary : (failedHere ? Theme.error : Theme.fgMuted)
                 font.pixelSize: Theme.fontSmall
                 font.letterSpacing: Theme.spacingLabel
