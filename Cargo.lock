@@ -140,6 +140,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "antea-ytdl"
+version = "0.1.0"
+dependencies = [
+ "antea-core",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-util",
+ "tracing",
+]
+
+[[package]]
 name = "anyhow"
 version = "1.0.105"
 source = "registry+https://github.com/rust-lang/crates.io-index"

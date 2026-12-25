@@ -1,0 +1,24 @@
+[package]
+name = "antea-ytdl"
+description = "Adaptador secundario: MediaResolver sobre yt-dlp (metadatos y playlists remotas)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+antea-core.workspace = true
+serde.workspace = true
+serde_json = "1"
+thiserror.workspace = true
+tokio = { workspace = true, features = ["process", "io-util", "time", "macros", "rt"] }
+tokio-util.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+tempfile = "3"
+tokio = { workspace = true, features = ["process", "io-util", "time", "macros", "rt", "rt-multi-thread"] }
+
+[lints]
+workspace = true
