@@ -10,6 +10,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use antea_core::model::is_remote;
 use antea_core::resume::{ResumeKey, ResumePoint};
 use serde::{Deserialize, Serialize};
 use tokio::io::AsyncWriteExt;
@@ -207,10 +208,14 @@ pub(crate) async fn write_atomic(path: &Path, contents: &str) -> Result<()> {
 }
 
 /// Ruta canónica para derivar la `ResumeKey` (`tokio::fs::canonicalize`).
-/// Las URL (`esquema://…`) se devuelven tal cual; si la ruta no existe se
-/// devuelve absoluta sin resolver enlaces.
+/// Las URL (ver [`is_remote`]) y las `file://` (las abre mpv) se devuelven tal
+/// cual; si la ruta no existe se devuelve absoluta sin resolver enlaces.
 pub async fn canonical_media_path(path: &Path) -> PathBuf {
-    if path.to_str().is_some_and(|s| s.contains("://")) {
+    let file_url = path
+        .to_str()
+        .and_then(|s| s.get(..7))
+        .is_some_and(|scheme| scheme.eq_ignore_ascii_case("file://"));
+    if is_remote(path) || file_url {
         return path.to_path_buf();
     }
     match tokio::fs::canonicalize(path).await {
@@ -308,5 +313,9 @@ mod tests {
         assert_eq!(canonical_media_path(&dotted).await, canonical_file);
         let url = Path::new("av://lavfi:testsrc");
         assert_eq!(canonical_media_path(url).await, url);
+        let web = Path::new("https://youtu.be/x");
+        assert_eq!(canonical_media_path(web).await, web);
+        let file_url = Path::new("file:///no/existe.mkv");
+        assert_eq!(canonical_media_path(file_url).await, file_url);
     }
 }

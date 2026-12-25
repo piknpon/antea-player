@@ -12,7 +12,9 @@ use tokio::sync::{mpsc, watch};
 use tokio_util::sync::CancellationToken;
 
 use crate::coalesce::spawn_coalesced;
-use crate::model::{EndReason, MediaItem, PlaybackState, PlayerCommand, PlayerEvent, SeekTarget};
+use crate::model::{
+    is_remote, EndReason, MediaItem, PlaybackState, PlayerCommand, PlayerEvent, SeekTarget,
+};
 use crate::playlist::{Playlist, RepeatMode};
 use crate::ports::{ConfigStore, MediaLibraryStore, PlaybackEngine, SCAN_BATCH_CAPACITY};
 use crate::resume::{ResumeKey, ResumePoint, ResumePolicy};
@@ -238,12 +240,10 @@ impl PlayerService {
         drop(session);
 
         self.inner.playlist_tx.send_replace(snapshot);
-        // Las URL (`av://`, `http://`…) no tienen carpeta que escanear.
-        let is_url = path.to_str().is_some_and(|s| s.contains("://"));
-        if let Some(dir) = path
-            .parent()
-            .filter(|d| !is_url && !d.as_os_str().is_empty())
-        {
+        // Las URL (`av://`, `http://`…) no tienen carpeta que escanear; una
+        // `file://` sin convertir tampoco es una ruta absoluta.
+        let local = !is_remote(&path) && path.is_absolute();
+        if let Some(dir) = path.parent().filter(|d| local && !d.as_os_str().is_empty()) {
             self.inner.spawn_scan(dir.to_path_buf(), scan);
         }
         Ok(())
