@@ -2,7 +2,8 @@
 
 use std::cmp::Ordering;
 use std::collections::HashSet;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
@@ -22,32 +23,206 @@ pub enum RepeatMode {
     All,
 }
 
-/// Lista de reproducción ordenada naturalmente y sin rutas duplicadas.
+/// De dónde sale la playlist y, por tanto, quién decide su orden.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub enum PlaylistOrigin {
+    /// La carpeta del archivo abierto: orden natural, se rellena con
+    /// [`Playlist::extend_sorted`] y no se edita.
+    #[default]
+    Folder,
+    /// Lista del usuario (guardada, importada o resuelta de una URL): conserva
+    /// el orden recibido y admite edición.
+    Manual {
+        /// Nombre en la biblioteca de playlists, si se guardó en ella.
+        name: Option<String>,
+        /// Archivo `.m3u8` del que se leyó o en el que se guardó.
+        file: Option<PathBuf>,
+    },
+}
+
+impl PlaylistOrigin {
+    /// Lista manual sin nombre ni archivo (p. ej. una playlist remota).
+    pub fn manual() -> Self {
+        Self::Manual {
+            name: None,
+            file: None,
+        }
+    }
+
+    /// `true` si es [`PlaylistOrigin::Manual`].
+    pub fn is_manual(&self) -> bool {
+        matches!(self, Self::Manual { .. })
+    }
+}
+
+/// Lista de reproducción sin rutas duplicadas.
 ///
-/// Admite reproducir un ítem antes de conocer el resto de la carpeta
+/// Con origen [`PlaylistOrigin::Folder`] está ordenada naturalmente: admite
+/// reproducir un ítem antes de conocer el resto de la carpeta
 /// ([`Playlist::with_current`]) y completarse después con lotes
 /// ([`Playlist::extend_sorted`]) sin cambiar el ítem actual.
+///
+/// Con origen [`PlaylistOrigin::Manual`] conserva el orden del usuario y se
+/// edita con [`push`](Playlist::push), [`insert`](Playlist::insert),
+/// [`remove`](Playlist::remove) y [`move_item`](Playlist::move_item). Todas
+/// mantienen el ítem actual (salvo al quitarlo: ver `remove`).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Playlist {
     items: Vec<MediaItem>,
     paths: HashSet<PathBuf>,
     current: Option<usize>,
     repeat: RepeatMode,
+    origin: PlaylistOrigin,
 }
 
 impl Playlist {
-    /// Playlist vacía.
+    /// Playlist de carpeta vacía.
     pub fn new() -> Self {
         Self::default()
     }
 
-    /// Playlist de un único ítem, ya seleccionado (arranque instantáneo).
+    /// Playlist de carpeta de un único ítem, ya seleccionado (arranque instantáneo).
     pub fn with_current(item: MediaItem) -> Self {
         let mut p = Self::new();
         p.paths.insert(item.path.clone());
         p.items.push(item);
         p.current = Some(0);
         p
+    }
+
+    /// Playlist con el orden dado, descartando rutas repetidas (se queda la
+    /// primera aparición). `start` es un índice de `items` (antes de quitar
+    /// repetidos); fuera de rango o `None` deja la lista sin ítem actual.
+    pub fn from_items(
+        origin: PlaylistOrigin,
+        items: impl IntoIterator<Item = MediaItem>,
+        start: Option<usize>,
+    ) -> Self {
+        let mut p = Self {
+            origin,
+            ..Self::default()
+        };
+        for (idx, item) in items.into_iter().enumerate() {
+            let pos = match p.position(&item.path) {
+                Some(pos) => pos,
+                None => {
+                    p.paths.insert(item.path.clone());
+                    p.items.push(item);
+                    p.items.len() - 1
+                }
+            };
+            if start == Some(idx) {
+                p.current = Some(pos);
+            }
+        }
+        p
+    }
+
+    /// Origen de la playlist.
+    pub fn origin(&self) -> &PlaylistOrigin {
+        &self.origin
+    }
+
+    /// Cambia el origen sin tocar los ítems (p. ej. al guardar como lista
+    /// del usuario la playlist de una carpeta).
+    pub fn set_origin(&mut self, origin: PlaylistOrigin) {
+        self.origin = origin;
+    }
+
+    /// `true` si admite edición (origen [`PlaylistOrigin::Manual`]).
+    pub fn is_editable(&self) -> bool {
+        self.origin.is_manual()
+    }
+
+    /// Índice del ítem con `path`.
+    pub fn position(&self, path: &Path) -> Option<usize> {
+        if !self.paths.contains(path) {
+            return None;
+        }
+        self.items.iter().position(|item| item.path == path)
+    }
+
+    /// Añade al final. `false` si no es editable o la ruta ya está.
+    pub fn push(&mut self, item: MediaItem) -> bool {
+        let len = self.items.len();
+        self.insert(len, item)
+    }
+
+    /// Inserta en `idx` (`idx == len` añade al final). `false` si no es
+    /// editable, `idx > len` o la ruta ya está.
+    pub fn insert(&mut self, idx: usize, item: MediaItem) -> bool {
+        if !self.is_editable() || idx > self.items.len() || self.paths.contains(&item.path) {
+            return false;
+        }
+        self.paths.insert(item.path.clone());
+        self.items.insert(idx, item);
+        if let Some(cur) = self.current.as_mut().filter(|cur| **cur >= idx) {
+            *cur += 1;
+        }
+        true
+    }
+
+    /// Quita el ítem `idx` y lo devuelve; `None` si no es editable o está
+    /// fuera de rango. Si era el actual, pasa a serlo el siguiente (o el
+    /// anterior si era el último; ninguno si la lista queda vacía).
+    pub fn remove(&mut self, idx: usize) -> Option<MediaItem> {
+        if !self.is_editable() || idx >= self.items.len() {
+            return None;
+        }
+        let item = self.items.remove(idx);
+        self.paths.remove(&item.path);
+        let len = self.items.len();
+        self.current = match self.current {
+            Some(cur) if cur > idx => Some(cur - 1),
+            Some(cur) if cur == idx && len == 0 => None,
+            Some(cur) if cur == idx => Some(idx.min(len - 1)),
+            other => other,
+        };
+        Some(item)
+    }
+
+    /// Mueve el ítem `from` a la posición `to`; el ítem actual sigue siéndolo.
+    /// `false` si no es editable o algún índice está fuera de rango.
+    pub fn move_item(&mut self, from: usize, to: usize) -> bool {
+        let len = self.items.len();
+        if !self.is_editable() || from >= len || to >= len {
+            return false;
+        }
+        if from == to {
+            return true;
+        }
+        let item = self.items.remove(from);
+        self.items.insert(to, item);
+        self.current = self.current.map(|cur| match cur {
+            cur if cur == from => to,
+            cur if from < cur && cur <= to => cur - 1,
+            cur if to <= cur && cur < from => cur + 1,
+            cur => cur,
+        });
+        true
+    }
+
+    /// Completa los metadatos del ítem con `path` (cualquier origen): solo
+    /// cambia los campos que llegan con valor. `true` si cambió algo.
+    pub fn update_meta(
+        &mut self,
+        path: &Path,
+        title: Option<String>,
+        duration: Option<Duration>,
+    ) -> bool {
+        let Some(item) = self.position(path).and_then(|idx| self.items.get_mut(idx)) else {
+            return false;
+        };
+        let mut changed = false;
+        if let Some(title) = title.filter(|t| item.title.as_ref() != Some(t)) {
+            item.title = Some(title);
+            changed = true;
+        }
+        if let Some(duration) = duration.filter(|d| item.duration != Some(*d)) {
+            item.duration = Some(duration);
+            changed = true;
+        }
+        changed
     }
 
     /// Ítems en orden.
@@ -92,8 +267,12 @@ impl Playlist {
 
     /// Inserta un lote manteniendo el orden natural, descartando rutas ya
     /// presentes y **sin cambiar** el ítem actual (solo se recalcula su índice).
-    /// Devuelve cuántos ítems se añadieron.
+    /// Devuelve cuántos ítems se añadieron. Solo para playlists de carpeta:
+    /// en una [`PlaylistOrigin::Manual`] no hace nada (devuelve 0).
     pub fn extend_sorted(&mut self, batch: impl IntoIterator<Item = MediaItem>) -> usize {
+        if self.origin.is_manual() {
+            return 0;
+        }
         let mut batch: Vec<MediaItem> = batch
             .into_iter()
             .filter(|item| !self.paths.contains(&item.path))
@@ -347,5 +526,189 @@ mod tests {
         let mut p = Playlist::new();
         p.extend_sorted([item("b.mkv"), item("a.mkv")]);
         assert_eq!(p.prev().map(|i| i.path.clone()), Some("/v/b.mkv".into()));
+    }
+
+    /// Lista manual `a b c d` con el actual en `cur`.
+    fn manual(cur: Option<usize>) -> Playlist {
+        Playlist::from_items(
+            PlaylistOrigin::manual(),
+            ["a", "b", "c", "d"].map(|n| item(&format!("{n}.mkv"))),
+            cur,
+        )
+    }
+
+    #[test]
+    fn from_items_keeps_order_and_drops_duplicates() {
+        let p = Playlist::from_items(
+            PlaylistOrigin::manual(),
+            [item("z.mkv"), item("a.mkv"), item("z.mkv"), item("m.mkv")],
+            Some(2),
+        );
+        assert_eq!(names(&p), ["z.mkv", "a.mkv", "m.mkv"]);
+        // `start` apuntaba al repetido: el actual es su primera aparición.
+        assert_eq!(p.current_index(), Some(0));
+        assert!(p.is_editable());
+
+        let p = Playlist::from_items(PlaylistOrigin::manual(), [item("a.mkv")], Some(5));
+        assert_eq!(p.current_index(), None);
+        let p = Playlist::from_items(PlaylistOrigin::manual(), [], Some(0));
+        assert!(p.is_empty());
+        assert_eq!(p.current_index(), None);
+    }
+
+    #[test]
+    fn folder_playlists_are_not_editable() {
+        let mut p = three(RepeatMode::Off);
+        assert!(!p.is_editable());
+        assert!(!p.push(item("4.mkv")));
+        assert!(!p.insert(0, item("0.mkv")));
+        assert!(p.remove(0).is_none());
+        assert!(!p.move_item(0, 2));
+        assert_eq!(names(&p), ["1.mkv", "2.mkv", "3.mkv"]);
+    }
+
+    #[test]
+    fn manual_playlists_ignore_scan_batches() {
+        let mut p = manual(Some(0));
+        assert_eq!(p.extend_sorted([item("0.mkv")]), 0);
+        assert_eq!(names(&p), ["a.mkv", "b.mkv", "c.mkv", "d.mkv"]);
+    }
+
+    #[test]
+    fn set_origin_turns_a_folder_into_an_editable_list() {
+        let mut p = three(RepeatMode::Off);
+        p.set_origin(PlaylistOrigin::Manual {
+            name: Some("serie".into()),
+            file: None,
+        });
+        assert!(p.push(item("0.mkv")));
+        assert_eq!(names(&p), ["1.mkv", "2.mkv", "3.mkv", "0.mkv"]);
+        assert_eq!(current_name(&p).as_deref(), Some("2.mkv"));
+    }
+
+    #[test]
+    fn insert_shifts_current_and_rejects_bad_input() {
+        let mut p = manual(Some(1));
+        assert!(p.insert(0, item("x.mkv")));
+        assert_eq!(p.current_index(), Some(2));
+        assert!(p.insert(2, item("y.mkv")), "en la posición del actual");
+        assert_eq!(p.current_index(), Some(3));
+        assert!(p.insert(p.len(), item("z.mkv")));
+        assert_eq!(p.current_index(), Some(3));
+        assert_eq!(current_name(&p).as_deref(), Some("b.mkv"));
+        assert!(!p.insert(p.len() + 1, item("w.mkv")), "fuera de rango");
+        assert!(!p.push(item("a.mkv")), "repetido");
+        assert_eq!(
+            names(&p),
+            ["x.mkv", "a.mkv", "y.mkv", "b.mkv", "c.mkv", "d.mkv", "z.mkv"]
+        );
+
+        let mut empty = Playlist::from_items(PlaylistOrigin::manual(), [], None);
+        assert!(empty.push(item("a.mkv")));
+        assert_eq!(empty.current_index(), None);
+    }
+
+    #[test]
+    fn remove_before_after_and_out_of_range() {
+        let mut p = manual(Some(2));
+        assert_eq!(p.remove(0).map(|i| i.path), Some("/v/a.mkv".into()));
+        assert_eq!(current_name(&p).as_deref(), Some("c.mkv"));
+        assert_eq!(p.current_index(), Some(1));
+        assert!(p.remove(2).is_some(), "después del actual");
+        assert_eq!(p.current_index(), Some(1));
+        assert!(p.remove(5).is_none());
+        assert_eq!(names(&p), ["b.mkv", "c.mkv"]);
+        // La ruta quitada se puede volver a añadir.
+        assert!(p.push(item("a.mkv")));
+    }
+
+    #[test]
+    fn removing_the_current_selects_next_previous_or_none() {
+        let mut p = manual(Some(1));
+        p.remove(1);
+        assert_eq!(current_name(&p).as_deref(), Some("c.mkv"), "el siguiente");
+
+        let mut p = manual(Some(3));
+        p.remove(3);
+        assert_eq!(current_name(&p).as_deref(), Some("c.mkv"), "era el último");
+
+        let mut p = Playlist::from_items(PlaylistOrigin::manual(), [item("a.mkv")], Some(0));
+        p.remove(0);
+        assert_eq!(p.current_index(), None);
+        assert!(p.is_empty());
+
+        let mut p = manual(None);
+        p.remove(0);
+        assert_eq!(p.current_index(), None);
+    }
+
+    #[test]
+    fn move_item_keeps_the_current() {
+        // (from, to, actual antes, orden esperado, actual después)
+        let cases = [
+            (1, 1, 1, ["a", "b", "c", "d"], 1),
+            (1, 3, 1, ["a", "c", "d", "b"], 3), // se mueve el actual
+            (3, 0, 3, ["d", "a", "b", "c"], 0),
+            (0, 3, 2, ["b", "c", "d", "a"], 1), // de antes a después del actual
+            (3, 0, 1, ["d", "a", "b", "c"], 2), // de después a antes del actual
+            (2, 3, 1, ["a", "b", "d", "c"], 1), // no lo cruza
+            (0, 1, 1, ["b", "a", "c", "d"], 0), // cae justo en el actual
+        ];
+        for (from, to, cur, order, after) in cases {
+            let mut p = manual(Some(cur));
+            assert!(p.move_item(from, to), "{from}->{to}");
+            let expected: Vec<String> = order.iter().map(|n| format!("{n}.mkv")).collect();
+            assert_eq!(names(&p), expected, "{from}->{to}");
+            assert_eq!(
+                p.current_index(),
+                Some(after),
+                "{from}->{to} con actual {cur}"
+            );
+            assert_eq!(
+                current_name(&p),
+                manual(Some(cur))
+                    .current()
+                    .map(|i| { i.path.file_name().unwrap().to_string_lossy().into_owned() }),
+                "el ítem actual no cambia"
+            );
+        }
+        let mut p = manual(Some(0));
+        assert!(!p.move_item(4, 0));
+        assert!(!p.move_item(0, 4));
+    }
+
+    #[test]
+    fn navigation_follows_the_manual_order() {
+        let mut p = Playlist::from_items(
+            PlaylistOrigin::manual(),
+            [item("z.mkv"), item("a.mkv"), item("m.mkv")],
+            Some(0),
+        );
+        assert_eq!(current_name(&p.clone()).as_deref(), Some("z.mkv"));
+        assert_eq!(p.next().map(|i| i.path.clone()), Some("/v/a.mkv".into()));
+        assert_eq!(p.next().map(|i| i.path.clone()), Some("/v/m.mkv".into()));
+        assert!(p.next().is_none());
+        p.set_repeat(RepeatMode::All);
+        assert_eq!(p.next().map(|i| i.path.clone()), Some("/v/z.mkv".into()));
+    }
+
+    #[test]
+    fn update_meta_only_sets_given_fields() {
+        let mut p = Playlist::from_items(
+            PlaylistOrigin::manual(),
+            [MediaItem::from_path("https://youtu.be/x")],
+            Some(0),
+        );
+        let url = Path::new("https://youtu.be/x");
+        assert!(p.update_meta(url, Some("Charla".into()), None));
+        assert!(p.update_meta(url, None, Some(Duration::from_secs(60))));
+        assert!(!p.update_meta(url, Some("Charla".into()), Some(Duration::from_secs(60))));
+        assert!(!p.update_meta(Path::new("/no/esta.mkv"), Some("x".into()), None));
+        let item = p.current().unwrap();
+        assert_eq!(item.title.as_deref(), Some("Charla"));
+        assert_eq!(item.duration, Some(Duration::from_secs(60)));
+        // También en una playlist de carpeta.
+        let mut folder = three(RepeatMode::Off);
+        assert!(folder.update_meta(Path::new("/v/1.mkv"), Some("Uno".into()), None));
     }
 }
