@@ -31,6 +31,10 @@ pub struct AppPaths {
     /// Paleta del escritorio Antea (`$XDG_CACHE_HOME/antea/colors/current.json`,
     /// la escribe antea-colors). Puede no existir.
     pub palette_file: PathBuf,
+    /// Datos del usuario (`$XDG_DATA_HOME/antea-player`).
+    pub data_dir: PathBuf,
+    /// Biblioteca de playlists `.m3u8` (`<data_dir>/playlists`).
+    pub playlists_dir: PathBuf,
 }
 
 impl AppPaths {
@@ -42,9 +46,9 @@ impl AppPaths {
     /// Rutas a partir de una función de consulta de variables (testeable).
     ///
     /// - `$ANTEA_CONFIG_DIR` → directorio de configuración.
-    /// - `$XDG_CONFIG_HOME`, `$XDG_STATE_HOME`, `$XDG_CACHE_HOME` (solo si son
-    ///   absolutas, como exige la especificación XDG).
-    /// - Si no, `~/.config`, `~/.local/state`, `~/.cache`.
+    /// - `$XDG_CONFIG_HOME`, `$XDG_STATE_HOME`, `$XDG_CACHE_HOME`,
+    ///   `$XDG_DATA_HOME` (solo si son absolutas, como exige la especificación XDG).
+    /// - Si no, `~/.config`, `~/.local/state`, `~/.cache`, `~/.local/share`.
     pub fn from_lookup(get: impl Fn(&str) -> Option<OsString>) -> Result<Self> {
         let absolute = |name: &str| get(name).map(PathBuf::from).filter(|p| p.is_absolute());
         let home = || absolute("HOME").ok_or(Error::NoDir("HOME"));
@@ -60,12 +64,21 @@ impl AppPaths {
         let cache_dir = absolute("XDG_CACHE_HOME")
             .map_or_else(|| home().map(|h| h.join(".cache")), Ok)?
             .join(APP_DIR);
-        Ok(Self::from_dirs(&config_dir, state_dir, cache_dir))
+        let data_dir = absolute("XDG_DATA_HOME")
+            .map_or_else(|| home().map(|h| h.join(".local/share")), Ok)?
+            .join(APP_DIR);
+        Ok(Self::from_dirs(&config_dir, state_dir, cache_dir, data_dir))
     }
 
-    /// Todo bajo una raíz (`<root>/config`, `<root>/state`, `<root>/cache`).
+    /// Todo bajo una raíz (`<root>/config`, `<root>/state`, `<root>/cache`,
+    /// `<root>/data`).
     pub fn under(root: &Path) -> Self {
-        Self::from_dirs(&root.join("config"), root.join("state"), root.join("cache"))
+        Self::from_dirs(
+            &root.join("config"),
+            root.join("state"),
+            root.join("cache"),
+            root.join("data"),
+        )
     }
 
     /// Sustituye el directorio de configuración (p. ej. `--config <DIR>`).
@@ -85,7 +98,12 @@ impl AppPaths {
         self.config_file.parent().unwrap_or(Path::new("."))
     }
 
-    fn from_dirs(config_dir: &Path, state_dir: PathBuf, cache_dir: PathBuf) -> Self {
+    fn from_dirs(
+        config_dir: &Path,
+        state_dir: PathBuf,
+        cache_dir: PathBuf,
+        data_dir: PathBuf,
+    ) -> Self {
         Self {
             config_file: config_dir.join("config.toml"),
             resume_file: state_dir.join("resume.toml"),
@@ -96,6 +114,8 @@ impl AppPaths {
                 .join(PALETTE_FILE),
             state_dir,
             cache_dir,
+            playlists_dir: data_dir.join("playlists"),
+            data_dir,
         }
     }
 }
@@ -143,6 +163,10 @@ mod tests {
             Path::new("/home/u/.local/state/antea-player/resume.toml")
         );
         assert_eq!(paths.cache_dir, Path::new("/home/u/.cache/antea-player"));
+        assert_eq!(
+            paths.playlists_dir,
+            Path::new("/home/u/.local/share/antea-player/playlists")
+        );
     }
 
     #[test]
@@ -152,8 +176,14 @@ mod tests {
             ("XDG_CONFIG_HOME", "/xdg/config"),
             ("XDG_STATE_HOME", "/xdg/state"),
             ("XDG_CACHE_HOME", "/xdg/cache"),
+            ("XDG_DATA_HOME", "/xdg/data"),
         ]))
         .unwrap();
+        assert_eq!(paths.data_dir, Path::new("/xdg/data/antea-player"));
+        assert_eq!(
+            paths.playlists_dir,
+            Path::new("/xdg/data/antea-player/playlists")
+        );
         assert_eq!(
             paths.config_file,
             Path::new("/xdg/config/antea-player/config.toml")
@@ -203,6 +233,7 @@ mod tests {
             (CONFIG_DIR_ENV, "/c"),
             ("XDG_STATE_HOME", "/s"),
             ("XDG_CACHE_HOME", "/k"),
+            ("XDG_DATA_HOME", "/d"),
         ]))
         .is_ok());
     }
@@ -223,5 +254,6 @@ mod tests {
         ensure_parent_dir(&paths.resume_file).await.unwrap();
         assert!(paths.state_dir.is_dir());
         assert!(!paths.cache_dir.exists());
+        assert!(!paths.data_dir.exists());
     }
 }

@@ -25,6 +25,25 @@ pub enum Error {
     /// No se pudo resolver un directorio XDG.
     #[error("no se pudo determinar el directorio {0}")]
     NoDir(&'static str),
+    /// Nombre de playlist no válido.
+    #[error("nombre de playlist no válido ({name:?}): {reason}")]
+    InvalidName {
+        /// Nombre recibido.
+        name: String,
+        /// Motivo.
+        reason: &'static str,
+    },
+    /// El destino ya existe (p. ej. al renombrar una playlist).
+    #[error("ya existe {0}")]
+    AlreadyExists(PathBuf),
+    /// Archivo de playlist no aceptado (HLS, demasiado grande…).
+    #[error("playlist {path}: {message}")]
+    Playlist {
+        /// Ruta afectada.
+        path: PathBuf,
+        /// Descripción del problema.
+        message: String,
+    },
 }
 
 /// Resultado con el [`Error`] del adaptador.
@@ -38,6 +57,10 @@ impl From<Error> for antea_core::Error {
             }
             Error::Io { .. } | Error::NoDir(_) => antea_core::Error::Io(err.to_string()),
             Error::Parse { .. } => antea_core::Error::Config(err.to_string()),
+            Error::InvalidName { .. } | Error::AlreadyExists(_) => {
+                antea_core::Error::InvalidInput(err.to_string())
+            }
+            Error::Playlist { .. } => antea_core::Error::Playlist(err.to_string()),
         }
     }
 }
