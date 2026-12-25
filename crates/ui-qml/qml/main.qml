@@ -123,6 +123,34 @@ Window {
         osd.poke();
     }
 
+    /// Acción que ya avisó de que la lista sin guardar se perdería (§8: la
+    /// misma acción otra vez antes de 3 s confirma).
+    property string guardArmed: ""
+
+    /// `true` si `key` puede reemplazar la lista ya; si hay cambios sin
+    /// guardar y es la primera vez, avisa con `hint` y devuelve `false`.
+    function guardUnsaved(key, hint) {
+        if (!playlistDrawer.unsaved || guardArmed === key) {
+            guardArmed = "";
+            guardNotice.visible = false;
+            return true;
+        }
+        guardArmed = key;
+        guardNotice.hint = hint;
+        guardNotice.visible = true;
+        guardTimer.restart();
+        return false;
+    }
+
+    Timer {
+        id: guardTimer
+        interval: 3000
+        onTriggered: {
+            root.guardArmed = "";
+            guardNotice.visible = false;
+        }
+    }
+
     PlayerController {
         id: player
     }
@@ -169,7 +197,10 @@ Window {
         sequences: [StandardKey.Open]
         // En el cajón sí vale (lo lista su pie); sobre los paneles, no.
         enabled: !help.opened && !osd.tracksOpen && !urlPanel.opened && playlistDrawer.prompt === ""
-        onActivated: openDialog.open()
+        onActivated: {
+            if (root.guardUnsaved("open-file", qsTr("pulsa ctrl+o otra vez para abrir otro archivo")))
+                openDialog.open();
+        }
     }
 
     FileDialog {
@@ -231,6 +262,11 @@ Window {
                 drag.accepted = false;
         }
         onDropped: drop => {
+            const opens = (drop.hasUrls && drop.urls.length > 0) || webUrl(drop).length > 0;
+            if (opens && !root.guardUnsaved("drop", qsTr("suelta otra vez para reemplazarla"))) {
+                drop.accept();
+                return;
+            }
             if (drop.hasUrls && drop.urls.length > 0) {
                 player.open(drop.urls[0]);
                 drop.accept();
@@ -278,6 +314,7 @@ Window {
     UrlPanel {
         id: urlPanel
         player: player
+        unsaved: playlistDrawer.unsaved
         onClosed: osd.poke()
     }
 
@@ -360,6 +397,49 @@ Window {
                 property bool elapsed: false
                 interval: 400
                 onTriggered: elapsed = true
+            }
+        }
+
+        // Confirmación (§8): abrir otra cosa descartaría la lista sin guardar.
+        Rectangle {
+            id: guardNotice
+            property string hint
+
+            visible: false
+            width: Math.min(guardRow.implicitWidth + 3 + 2 * 14, root.width - 2 * Theme.gap)
+            height: 40
+            color: Theme.bg
+            border.width: 1
+            border.color: Theme.outline
+
+            Rectangle {
+                width: 3
+                anchors.left: parent.left
+                anchors.top: parent.top
+                anchors.bottom: parent.bottom
+                color: Theme.tertiary
+            }
+
+            RowLayout {
+                id: guardRow
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.leftMargin: 17
+                anchors.rightMargin: 14
+                spacing: 10
+
+                Label {
+                    text: qsTr("LISTA SIN GUARDAR")
+                    color: Theme.tertiary
+                    font.pixelSize: Theme.fontSmall
+                    font.letterSpacing: Theme.spacingLabel
+                }
+                Label {
+                    text: guardNotice.hint
+                    elide: Text.ElideRight
+                    font.pixelSize: Theme.fontRow
+                }
             }
         }
 

@@ -38,6 +38,8 @@ C.Drawer {
     }
 
     readonly property int count: playlist.count
+    /// La lista actual tiene cambios sin guardar (main.qml pide confirmar antes de reemplazarla).
+    readonly property bool unsaved: playlist.unsaved && playlist.count > 0
     /// 0 LISTA, 1 BIBLIOTECA.
     property int view: 0
     /// Fila con el cursor de teclado en cada vista.

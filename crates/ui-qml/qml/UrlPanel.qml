@@ -12,6 +12,9 @@ C.Popup {
     id: panel
 
     required property PlayerController player
+    /// La lista actual tiene cambios sin guardar: abrir pide un segundo enter (§8).
+    property bool unsaved: false
+    property bool armed: false
 
     parent: C.Overlay.overlay
     anchors.centerIn: parent
@@ -35,11 +38,16 @@ C.Popup {
         const url = field.text.trim();
         if (url.length === 0)
             return;
+        if (panel.unsaved && !panel.armed) {
+            panel.armed = true;
+            return;
+        }
         panel.player.openUrl(url);
         panel.close();
     }
 
     onAboutToShow: {
+        armed = false;
         // El portapapeles solo se usa si es una URL web.
         field.clear();
         field.paste();
@@ -97,6 +105,7 @@ C.Popup {
                     placeholder: qsTr("Pega o escribe una URL…")
                     inputMethodHints: Qt.ImhUrlCharactersOnly | Qt.ImhNoAutoUppercase | Qt.ImhNoPredictiveText
                     onAccepted: panel.submit()
+                    onTextChanged: panel.armed = false
                     onCancelled: panel.close()
                 }
             }
@@ -110,9 +119,20 @@ C.Popup {
             }
         }
 
+        // Confirmación en `tertiary`, encima del pie (como los avisos de TimeoutPanel).
+        Label {
+            Layout.fillWidth: true
+            visible: panel.armed
+            wrapMode: Text.WordWrap
+            text: qsTr("La lista actual no está guardada. Pulsa enter otra vez para reemplazarla.")
+            color: Theme.tertiary
+            font.pixelSize: Theme.fontRow
+        }
+
         Label {
             Layout.alignment: Qt.AlignHCenter
-            text: field.text.length > 0 ? qsTr("enter abrir · ctrl+u esc borrar") : qsTr("ctrl+v pegar · esc cerrar")
+            text: panel.armed ? qsTr("enter reemplazar · ctrl+u esc borrar")
+                  : field.text.length > 0 ? qsTr("enter abrir · ctrl+u esc borrar") : qsTr("ctrl+v pegar · esc cerrar")
             color: Theme.fgMuted
             font.pixelSize: Theme.fontSmall + 1
         }
