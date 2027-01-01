@@ -30,6 +30,10 @@ pub enum PlaylistOrigin {
     /// [`Playlist::extend_sorted`] y no se edita.
     #[default]
     Folder,
+    /// Archivos abiertos a la vez (varios argumentos, arrastre o diálogo):
+    /// conserva el orden recibido, no se completa con sus carpetas y admite
+    /// edición.
+    Selection,
     /// Lista del usuario (guardada, importada o editada): conserva el orden
     /// recibido y admite edición.
     Manual {
@@ -71,8 +75,8 @@ impl PlaylistOrigin {
 /// ([`Playlist::with_current`]) y completarse después con lotes
 /// ([`Playlist::extend_sorted`]) sin cambiar el ítem actual.
 ///
-/// Con origen [`PlaylistOrigin::Manual`] o [`PlaylistOrigin::Remote`] conserva el
-/// orden recibido y se edita con [`push`](Playlist::push),
+/// Con cualquier otro origen conserva el orden recibido y se edita con
+/// [`push`](Playlist::push),
 /// [`insert`](Playlist::insert), [`remove`](Playlist::remove) y
 /// [`move_item`](Playlist::move_item). Todas mantienen el ítem actual (salvo al
 /// quitarlo: ver `remove`).

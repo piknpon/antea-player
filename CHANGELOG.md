@@ -3,6 +3,15 @@
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versiones según
 [SemVer](https://semver.org/lang/es/).
 
+## [Sin publicar]
+
+- Abrir varios archivos a la vez: por argumentos, con «Abrir con…» (`%F`), arrastrándolos o con
+  `ctrl+o`. La lista son solo ellos, en ese orden y sin el resto de su carpeta; las playlists se
+  sustituyen por sus entradas. En el cajón se ve como `SELECCIÓN`, editable y guardable.
+  También en `antea-cli play`.
+- Se abren los archivos cuyo nombre no es UTF-8 (antes, la GUI se cerraba al arrancar), y `--`
+  permite los que empiezan por `-`.
+
 ## [0.2.0] — 2026-12-25
 
 Videos en línea con yt-dlp y playlists `.m3u8` (Fase 08).

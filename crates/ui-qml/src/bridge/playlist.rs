@@ -27,9 +27,11 @@ pub mod qobject {
         #[qml_element]
         #[qproperty(i32, current_index, READ, NOTIFY)]
         #[qproperty(i32, count, READ, NOTIFY)]
-        /// Origen: 0 carpeta, 1 biblioteca, 2 archivo .m3u8, 3 sin nombre, 4 remota.
+        /// Origen: 0 carpeta, 1 biblioteca, 2 archivo .m3u8, 3 sin nombre, 4 remota,
+        /// 5 selección (varios archivos abiertos a la vez).
         #[qproperty(i32, origin_kind, READ, NOTIFY)]
-        /// Carpeta, nombre en la biblioteca o título remoto (vacío si no hay).
+        /// Carpeta, nombre en la biblioteca o título remoto (vacío si no hay, o si la
+        /// selección es de varias carpetas).
         #[qproperty(QString, origin_name, READ, NOTIFY)]
         /// Hay cambios del usuario sin guardar (o la lista no tiene nombre).
         #[qproperty(bool, unsaved, READ, NOTIFY)]
@@ -141,7 +143,7 @@ use antea_core::model::MediaItem;
 use antea_core::playlist::{Playlist, PlaylistOrigin};
 
 use crate::app::context;
-use crate::bridge::controller::{local_path, web_url};
+use crate::bridge::controller::{local_paths, web_url};
 use crate::intent::{self, UiIntent};
 use crate::playlist_diff::{rows_change, RowsChange};
 use crate::previews;
@@ -239,6 +241,20 @@ impl OriginData {
                     .unwrap_or_default(),
                 unsaved: false,
             },
+            // Su carpeta, si es la misma para todos.
+            PlaylistOrigin::Selection => {
+                let mut folders = playlist.items().iter().map(|i| i.path.parent());
+                let first = folders.next().flatten();
+                let name = first
+                    .filter(|_| folders.all(|folder| folder == first))
+                    .and_then(|d| d.file_name())
+                    .map(|n| n.to_string_lossy().into_owned());
+                Self {
+                    kind: 5,
+                    name: name.unwrap_or_default(),
+                    unsaved: modified,
+                }
+            }
             PlaylistOrigin::Manual {
                 name: Some(name), ..
             } => Self {
@@ -495,12 +511,7 @@ impl qobject::PlaylistModel {
 
     pub fn add_files(&self, urls: &QString) {
         let Some(ctx) = context() else { return };
-        let paths: Vec<PathBuf> = String::from(urls)
-            .lines()
-            .map(str::trim)
-            .filter(|line| !line.is_empty())
-            .map(|line| local_path(&QString::from(line)))
-            .collect();
+        let paths = local_paths(urls);
         if !paths.is_empty() {
             intent::try_send(&ctx.intents, UiIntent::AddItems(paths));
         }
@@ -576,6 +587,19 @@ mod tests {
                 unsaved: false
             }
         );
+        let selection = |paths: &[&str]| {
+            let items = paths.iter().map(MediaItem::from_path);
+            Playlist::from_items(PlaylistOrigin::Selection, items, Some(0))
+        };
+        let mut chosen = selection(&["/v/Serie/b.mkv", "/v/Serie/a.mkv"]);
+        let origin = OriginData::from_playlist(&chosen);
+        assert_eq!((origin.kind, origin.name.as_str()), (5, "Serie"));
+        assert!(!origin.unsaved, "abrir otra cosa no la pierde");
+        chosen.remove(0);
+        assert!(OriginData::from_playlist(&chosen).unsaved);
+        let spread = OriginData::from_playlist(&selection(&["/v/Serie/b.mkv", "/v/a.mkv"]));
+        assert_eq!((spread.kind, spread.name.as_str()), (5, ""));
+
         let item = || MediaItem::from_path("/v/a.mkv");
         let library = PlaylistOrigin::Manual {
             name: Some("favoritos".into()),

@@ -19,7 +19,7 @@ use crate::coalesce::spawn_coalesced;
 use crate::model::{
     is_remote, EndReason, MediaItem, PlaybackState, PlayerCommand, PlayerEvent, SeekTarget,
 };
-use crate::playlist::{Playlist, RepeatMode};
+use crate::playlist::{Playlist, PlaylistOrigin, RepeatMode};
 use crate::ports::{
     ConfigStore, MediaLibraryStore, MediaResolver, PlaybackEngine, PlaylistStore,
     SCAN_BATCH_CAPACITY,
@@ -302,6 +302,33 @@ impl PlayerService {
                 Ok(())
             }
         }
+    }
+
+    /// Abre varios archivos, URLs o playlists a la vez, en el orden dado: la
+    /// lista son **solo** ellos ([`PlaylistOrigin::Selection`]), sin el resto de
+    /// sus carpetas, y empieza por el primero. Con una sola ruta es
+    /// [`open`](Self::open); sin ninguna no hace nada.
+    ///
+    /// Arranca al instante como un archivo, salvo que haya alguna playlist:
+    /// entonces se leen antes, para sustituirlas por sus entradas.
+    ///
+    /// Las rutas deben ser absolutas y canónicas (las resuelve el adaptador).
+    pub fn open_all(&self, mut paths: Vec<PathBuf>) -> Result<()> {
+        if paths.len() < 2 {
+            return paths.pop().map_or(Ok(()), |path| self.open(path));
+        }
+        let is_list = |path: &PathBuf| self.inner.classify(path) == OpenKind::PlaylistFile;
+        if paths.iter().any(is_list) {
+            self.inner.spawn_open(sources::OpenTarget::Selection(paths));
+            return Ok(());
+        }
+        let items = paths.into_iter().map(MediaItem::from_path);
+        let playlist = Playlist::from_items(PlaylistOrigin::Selection, items, Some(0));
+        let mut session = lock(&self.inner.session);
+        self.inner.replace_list(&mut session, playlist)?;
+        self.inner.cancel_pending(&mut session);
+        self.inner.publish_selection(session);
+        Ok(())
     }
 
     fn open_media(&self, path: PathBuf) -> Result<()> {

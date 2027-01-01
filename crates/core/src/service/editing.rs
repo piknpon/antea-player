@@ -112,7 +112,7 @@ impl Inner {
         }
     }
 
-    fn spawn_enrich(self: &Arc<Self>, list_id: u64, path: PathBuf, kind: OpenKind) {
+    pub(super) fn spawn_enrich(self: &Arc<Self>, list_id: u64, path: PathBuf, kind: OpenKind) {
         let inner = Arc::clone(self);
         let cancel = self.cancel.child_token();
         self.rt.spawn(async move {

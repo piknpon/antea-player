@@ -58,7 +58,7 @@ C.Drawer {
     property bool followCurrent: false
     property int lastCount: 0
 
-    readonly property var originLabels: [qsTr("CARPETA"), qsTr("BIBLIOTECA"), qsTr("ARCHIVO"), "", qsTr("REMOTA")]
+    readonly property var originLabels: [qsTr("CARPETA"), qsTr("BIBLIOTECA"), qsTr("ARCHIVO"), "", qsTr("REMOTA"), qsTr("SELECCIÓN")]
 
     function libraryName(row) {
         return library.nameAt(row);
@@ -426,7 +426,8 @@ C.Drawer {
                 Label {
                     Layout.fillWidth: true
                     visible: header.showOrigin
-                    text: playlist.originName.length > 0 ? playlist.originName : qsTr("Sin título")
+                    text: playlist.originName.length > 0 ? playlist.originName
+                        : playlist.originKind === 5 ? qsTr("Varias carpetas") : qsTr("Sin título")
                     color: playlist.originName.length > 0 ? Theme.fg : Theme.fgMuted
                     elide: playlist.originKind === 4 ? Text.ElideMiddle : Text.ElideRight
                     font.pixelSize: Theme.fontValue

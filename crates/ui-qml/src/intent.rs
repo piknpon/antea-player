@@ -18,7 +18,8 @@ pub const INTENT_CAPACITY: usize = 32;
 /// Orden de la UI.
 #[derive(Debug, Clone, PartialEq)]
 pub enum UiIntent {
-    Open(PathBuf),
+    /// Abre archivos, URLs o playlists; con varios, la lista son solo ellos.
+    Open(Vec<PathBuf>),
     PlayPause,
     /// Posición absoluta en segundos.
     Seek(f64),
@@ -91,16 +92,12 @@ async fn execute(
     intent: UiIntent,
 ) -> antea_core::Result<()> {
     let command = match intent {
-        UiIntent::Open(path) => return service.open(canonical_media_path(&path).await),
+        UiIntent::Open(paths) => return service.open_all(canonical(paths).await),
         UiIntent::Next => return service.next().map(drop),
         UiIntent::Prev => return service.prev().map(drop),
         UiIntent::Jump(idx) => return service.jump(idx).map(drop),
         UiIntent::AddItems(paths) => {
-            let mut canonical = Vec::with_capacity(paths.len());
-            for path in paths {
-                canonical.push(canonical_media_path(&path).await);
-            }
-            let added = service.add_items(canonical);
+            let added = service.add_items(canonical(paths).await);
             tracing::debug!(added, "entradas añadidas a la lista");
             return Ok(());
         }
@@ -141,6 +138,14 @@ async fn execute(
         }
     };
     service.send(command)
+}
+
+async fn canonical(paths: Vec<PathBuf>) -> Vec<PathBuf> {
+    let mut canonical = Vec::with_capacity(paths.len());
+    for path in paths {
+        canonical.push(canonical_media_path(&path).await);
+    }
+    canonical
 }
 
 #[cfg(test)]

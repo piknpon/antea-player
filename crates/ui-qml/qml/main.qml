@@ -130,6 +130,11 @@ Window {
     /// misma acción otra vez antes de 3 s confirma).
     property string guardArmed: ""
 
+    /// Varias URLs en un texto, una por línea (los saltos de línea de un nombre van codificados).
+    function lines(urls) {
+        return Array.from(urls, url => url.toString()).join("\n");
+    }
+
     /// `true` si `key` puede reemplazar la lista ya; si hay cambios sin
     /// guardar y es la primera vez, avisa con `hint` y devuelve `false`.
     function guardUnsaved(key, hint) {
@@ -211,11 +216,12 @@ Window {
     FileDialog {
         id: openDialog
         title: qsTr("Abrir video")
+        fileMode: FileDialog.OpenFiles
         nameFilters: [
             qsTr("Videos (*.mkv *.mp4 *.webm *.avi *.mov *.m4v *.ts *.m2ts *.mpg *.mpeg *.wmv *.flv *.ogv)"),
             qsTr("Todos (*)")
         ]
-        onAccepted: player.open(selectedFile)
+        onAccepted: player.open(root.lines(selectedFiles))
     }
 
     MpvVideoItem {
@@ -273,7 +279,7 @@ Window {
                 return;
             }
             if (drop.hasUrls && drop.urls.length > 0) {
-                player.open(drop.urls[0]);
+                player.open(root.lines(drop.urls));
                 drop.accept();
             } else if (webUrl(drop).length > 0) {
                 player.openUrl(webUrl(drop));

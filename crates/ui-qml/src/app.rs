@@ -1,5 +1,6 @@
 //! Composition root de la GUI: MpvEngine (modo Gui) + stores + PlayerService.
 
+use std::ffi::OsString;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
@@ -21,22 +22,29 @@ use tokio_util::sync::CancellationToken;
 use crate::intent::{self, UiIntent, INTENT_CAPACITY};
 use crate::video;
 
-/// Argumentos de `antea-player [--config PATH] [--no-resume] [ARCHIVO | PLAYLIST | URL]`.
+/// Argumentos de `antea-player [--config PATH] [--no-resume] [ARCHIVO | PLAYLIST | URL]...`.
 #[derive(Debug, Default, Clone)]
 pub struct Args {
     pub config: Option<PathBuf>,
     pub no_resume: bool,
-    pub file: Option<PathBuf>,
+    /// Con varios, la lista son solo ellos.
+    pub files: Vec<PathBuf>,
     /// Texto que imprimir y salir con éxito (`--help`, `--version`).
     pub info: Option<String>,
 }
 
 impl Args {
-    pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Self, String> {
+    /// Los nombres de archivo no siempre son UTF-8; las opciones, sí.
+    pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Self, String> {
         let mut out = Self::default();
         let mut args = args.into_iter();
         while let Some(arg) = args.next() {
-            match arg.as_str() {
+            match arg.to_str().unwrap_or_default() {
+                // Lo que sigue son archivos, aunque empiecen por `-`.
+                "--" => {
+                    out.files.extend(args.map(PathBuf::from));
+                    return Ok(out);
+                }
                 "--no-resume" => out.no_resume = true,
                 "--config" => {
                     out.config = Some(args.next().ok_or("--config requiere una ruta")?.into());
@@ -52,8 +60,7 @@ impl Args {
                 flag if flag.starts_with("--") => {
                     return Err(format!("opción desconocida: {flag}\n{USAGE}"));
                 }
-                file if out.file.is_none() => out.file = Some(file.into()),
-                extra => return Err(format!("argumento de más: {extra}\n{USAGE}")),
+                _ => out.files.push(arg.into()),
             }
         }
         Ok(out)
@@ -61,7 +68,7 @@ impl Args {
 }
 
 pub const USAGE: &str =
-    "uso: antea-player [--config RUTA] [--no-resume] [--version] [ARCHIVO | PLAYLIST.m3u8 | URL]";
+    "uso: antea-player [--config RUTA] [--no-resume] [--version] [ARCHIVO | PLAYLIST.m3u8 | URL]...";
 
 /// `--no-resume` aplicado sobre la config del archivo.
 struct GuiConfig {
@@ -194,12 +201,13 @@ impl GuiApp {
         ));
 
         // vo=libmpv necesita el contexto de render antes del primer `Load`.
-        if let Some(file) = args.file.clone() {
+        if !args.files.is_empty() {
+            let files = args.files.clone();
             let tx = intents.clone();
             let mut ready = video::render_ready();
             runtime.spawn(async move {
                 if ready.wait_for(|ready| *ready).await.is_ok() {
-                    intent::try_send(&tx, UiIntent::Open(file));
+                    intent::try_send(&tx, UiIntent::Open(files));
                 }
             });
         }
@@ -231,10 +239,12 @@ impl GuiApp {
 
 #[cfg(test)]
 mod tests {
+    use std::os::unix::ffi::OsStringExt;
+
     use super::*;
 
     fn parse(args: &[&str]) -> Result<Args, String> {
-        Args::parse(args.iter().map(|s| (*s).to_owned()))
+        Args::parse(args.iter().map(OsString::from))
     }
 
     #[test]
@@ -251,11 +261,20 @@ mod tests {
             .starts_with("uso:"));
         let a = parse(&["--no-resume", "video.mkv"]).unwrap();
         assert!(a.no_resume);
-        assert_eq!(a.file, Some(PathBuf::from("video.mkv")));
+        assert_eq!(a.files, [PathBuf::from("video.mkv")]);
         let a = parse(&["--config", "/c.toml"]).unwrap();
         assert_eq!(a.config, Some(PathBuf::from("/c.toml")));
         assert!(parse(&["--volar"]).is_err());
-        assert!(parse(&["a", "b"]).is_err());
         assert!(parse(&["--config"]).is_err());
+    }
+
+    #[test]
+    fn several_files_keep_their_order() {
+        let a = parse(&["b.mkv", "--no-resume", "a.mkv", "--", "--c.mkv"]).unwrap();
+        assert!(a.no_resume);
+        assert_eq!(a.files, ["b.mkv", "a.mkv", "--c.mkv"].map(PathBuf::from));
+        let odd = OsString::from_vec(b"/v/\xff.mkv".to_vec());
+        let a = Args::parse([odd.clone()]).unwrap();
+        assert_eq!(a.files, [PathBuf::from(odd)], "no hace falta que sea UTF-8");
     }
 }

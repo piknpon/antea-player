@@ -34,10 +34,12 @@ struct Cli {
 #[derive(Debug, Subcommand)]
 enum Command {
     /// Reproduce un archivo (y el resto de su carpeta), una URL o una playlist .m3u8, con resume.
+    /// Con varios, solo esos.
     Play {
-        /// Archivo, playlist .m3u8, URL web (se resuelve con yt-dlp) o URL de mpv
+        /// Archivos, playlists .m3u8, URLs web (se resuelven con yt-dlp) o URLs de mpv
         /// (p. ej. av://lavfi:testsrc).
-        file: PathBuf,
+        #[arg(required = true)]
+        files: Vec<PathBuf>,
     },
     /// Lista las pistas de audio, video y subtítulos.
     Tracks {
@@ -100,7 +102,7 @@ fn run(cli: Cli) -> Result<(), CliError> {
                 cmd::resolve::run(Library::build(&globals)?, &url, json).await
             }
             Command::Playlist(cmd) => cmd::playlist::run(Library::build(&globals)?, cmd).await,
-            Command::Play { file } => cmd::play::run(App::build(&globals)?, &file).await,
+            Command::Play { files } => cmd::play::run(App::build(&globals)?, &files).await,
             Command::Tracks { file, json } => {
                 cmd::tracks::run(App::build(&globals)?, &file, json).await
             }

@@ -43,6 +43,18 @@ fn play_headless_lavfi_exits_zero() {
 }
 
 #[test]
+fn play_goes_through_every_file_and_skips_the_missing() {
+    let status = cli()
+        .args(["play", "--headless", "av://lavfi:testsrc=duration=0.3"])
+        .args(["/no/existe/video.mkv", "av://lavfi:testsrc2=duration=0.3"])
+        .status()
+        .unwrap();
+    assert!(status.success(), "{status:?}");
+    let status = cli().args(["play", "--headless"]).status().unwrap();
+    assert_eq!(status.code(), Some(2), "hace falta al menos uno");
+}
+
+#[test]
 fn missing_file_exits_one() {
     let status = cli()
         .args(["play", "--headless", "/no/existe/video.mkv"])

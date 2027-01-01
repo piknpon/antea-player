@@ -6,7 +6,6 @@ use tokio::runtime::Handle;
 use super::*;
 use crate::config::Config;
 use crate::m3u::M3u;
-use crate::playlist::PlaylistOrigin;
 use crate::ports::{NoResolver, Resolved};
 use crate::testutil::{
     FakeEngine, FakeResolver, InMemoryLibrary, InMemoryPlaylists, LibraryOp, StaticConfig,
@@ -1000,4 +999,69 @@ async fn completions_of_a_replaced_list_are_dropped() {
         .service
         .with_playlist(|p| p.get(1).and_then(|i| i.title.clone()));
     assert_eq!(title, None, "la respuesta era de la lista anterior");
+}
+
+// --- Varios archivos a la vez ------------------------------------------------
+
+#[tokio::test(start_paused = true)]
+async fn several_files_play_alone_and_in_order() {
+    let f =
+        fixture(InMemoryLibrary::new().with_folder("/v", &["a.mkv", "b.mkv", "c.mkv", "d.mkv"]));
+    f.service.open("/v/d.mkv").unwrap();
+    let chosen = ["/v/c.mkv", "/w/x.mkv", "/v/a.mkv", "/v/c.mkv"];
+    f.service
+        .open_all(chosen.iter().map(PathBuf::from).collect())
+        .unwrap();
+    // Sin esperar nada, como un archivo solo.
+    assert_eq!(f.engine.commands().last(), Some(&load("/v/c.mkv")));
+    tokio::time::sleep(secs(5)).await;
+    // Ni el resto de la carpeta ni el escaneo de la anterior.
+    let expected = ["/v/c.mkv", "/w/x.mkv", "/v/a.mkv"].map(PathBuf::from);
+    assert_eq!(playlist_paths(&f.service), expected);
+    assert_eq!(origin(&f.service), PlaylistOrigin::Selection);
+    assert!(!f.service.with_playlist(Playlist::is_modified));
+    f.service.on_end_of_file().unwrap();
+    assert_eq!(current_path(&f.service), Some("/w/x.mkv".into()));
+}
+
+#[tokio::test(start_paused = true)]
+async fn one_file_still_brings_its_folder() {
+    let f = fixture(InMemoryLibrary::new().with_folder("/v", &["a.mkv", "b.mkv"]));
+    f.service.open_all(Vec::new()).unwrap();
+    assert!(f.engine.commands().is_empty());
+    f.service.open_all(vec!["/v/b.mkv".into()]).unwrap();
+    tokio::time::sleep(secs(1)).await;
+    assert_eq!(origin(&f.service), PlaylistOrigin::Folder);
+    assert_eq!(f.service.with_playlist(Playlist::len), 2);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_selection_expands_its_playlists_and_names_its_urls() {
+    let video = remote("https://s/v", "Charla");
+    let f = with_resolver(
+        FakeResolver::new().with("https://s/v", Ok(Resolved::Single(video))),
+        InMemoryPlaylists::new().with_file("/l/lista.m3u8", manual_list(&["1.mkv", "2.mkv"])),
+    );
+    let chosen = ["/l/falta.m3u8", "/l/lista.m3u8", "https://s/v", "/v/3.mkv"];
+    f.service
+        .open_all(chosen.iter().map(PathBuf::from).collect())
+        .unwrap();
+    tokio::time::sleep(secs(5)).await;
+    let expected = ["/l/1.mkv", "/l/2.mkv", "https://s/v", "/v/3.mkv"].map(PathBuf::from);
+    assert_eq!(playlist_paths(&f.service), expected);
+    assert_eq!(f.engine.commands(), vec![load("/l/1.mkv")]);
+    let title = f.service.with_playlist(|p| p.items()[2].title.clone());
+    assert_eq!(title.as_deref(), Some("Charla"));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_busy_engine_keeps_the_previous_list() {
+    let f = fixture(InMemoryLibrary::new());
+    f.service.open("/v/a.mkv").unwrap();
+    f.engine.set_busy(true);
+    let result = f
+        .service
+        .open_all(vec!["/v/b.mkv".into(), "/v/c.mkv".into()]);
+    assert!(result.is_err());
+    assert_eq!(playlist_paths(&f.service), [PathBuf::from("/v/a.mkv")]);
 }

@@ -28,9 +28,10 @@ pub mod qobject {
         #[qproperty(QString, resolving, READ, NOTIFY)]
         type PlayerController = super::PlayerControllerRust;
 
-        /// Abre un archivo, una playlist o una URL (ruta local, `file://` o `http(s)://`).
+        /// Abre archivos, playlists o URLs (ruta local, `file://` o `http(s)://`), una por línea.
+        /// Con varias, la lista son solo ellas.
         #[qinvokable]
-        fn open(self: &PlayerController, url: &QString);
+        fn open(self: &PlayerController, urls: &QString);
         /// Abre lo escrito en el diálogo «Abrir URL» (sin esquema se supone `https://`).
         #[qinvokable]
         fn open_url(self: &PlayerController, text: &QString);
@@ -194,13 +195,16 @@ impl qobject::PlayerController {
         }
     }
 
-    pub fn open(&self, url: &QString) {
-        self.send(UiIntent::Open(local_path(url)));
+    pub fn open(&self, urls: &QString) {
+        let paths = local_paths(urls);
+        if !paths.is_empty() {
+            self.send(UiIntent::Open(paths));
+        }
     }
 
     pub fn open_url(&self, text: &QString) {
         match web_url(&String::from(text)) {
-            Some(url) => self.send(UiIntent::Open(PathBuf::from(url))),
+            Some(url) => self.send(UiIntent::Open(vec![PathBuf::from(url)])),
             None => tracing::debug!("URL vacía; no se abre nada"),
         }
     }
@@ -295,6 +299,16 @@ pub(crate) fn local_path(url: &QString) -> PathBuf {
         }
     }
     PathBuf::from(text)
+}
+
+/// Una ruta o URL por línea (en una URL, los saltos de línea van codificados).
+pub(crate) fn local_paths(urls: &QString) -> Vec<PathBuf> {
+    String::from(urls)
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .map(|line| local_path(&QString::from(line)))
+        .collect()
 }
 
 thread_local! {

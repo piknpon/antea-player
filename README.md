@@ -100,12 +100,13 @@ Binarios release (`lto = "thin"`, `strip = true`, enlazados dinámicamente con l
 ### GUI
 
 ```sh
-antea-player [--config RUTA] [--no-resume] [--version] [ARCHIVO | PLAYLIST.m3u8 | URL]
+antea-player [--config RUTA] [--no-resume] [--version] [ARCHIVO | PLAYLIST.m3u8 | URL]...
 ```
 
 Al abrir un archivo empieza a reproducirlo enseguida. El resto de su carpeta se carga en segundo
 plano como playlist. Si había un punto guardado, reanuda en él y muestra un aviso. También se
-puede abrir con `ctrl+o` o arrastrando un archivo a la ventana. Al mover el ratón aparece el OSD:
+puede abrir con `ctrl+o` o arrastrando un archivo a la ventana. Con varios archivos a la vez, la
+lista son solo ellos, en ese orden (en el cajón, `SELECCIÓN`). Al mover el ratón aparece el OSD:
 reproducir y pausar, barra de tiempo, volumen (también con la rueda), lista, pistas y pantalla
 completa.
 
@@ -144,7 +145,7 @@ es español; si no, inglés). Para fijarlo, `language = "es"` o `"en"` en `confi
 ### CLI
 
 ```sh
-antea-cli play ARCHIVO           # reproduce con ventana de mpv; órdenes por stdin (p, +, -, n, b, a, s, v N, q)
+antea-cli play ARCHIVO…          # reproduce con ventana de mpv; órdenes por stdin (p, +, -, n, b, a, s, v N, q)
 antea-cli play URL|LISTA.m3u8    # también URLs (resueltas con yt-dlp) y playlists
 antea-cli --headless play ARCHIVO  # sin video ni audio (pruebas, scripts)
 antea-cli tracks [--json] ARCHIVO  # lista las pistas

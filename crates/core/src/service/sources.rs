@@ -6,11 +6,11 @@
 //! publica en `failure_tx`. Un `open` posterior la cancela.
 
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, MutexGuard};
 
 use tokio_util::sync::CancellationToken;
 
-use super::{FailureKind, Inner, PlayerService};
+use super::{FailureKind, Inner, OpenKind, PlayerService, Session};
 use crate::m3u::M3u;
 use crate::model::MediaItem;
 use crate::playlist::{Playlist, PlaylistOrigin};
@@ -26,6 +26,8 @@ pub(super) enum OpenTarget {
     File(PathBuf),
     /// Playlist de la biblioteca, por nombre.
     Library(String),
+    /// Varias rutas, alguna de ellas una playlist que hay que leer.
+    Selection(Vec<PathBuf>),
 }
 
 /// Playlist lista para cargar su ítem actual.
@@ -186,6 +188,7 @@ impl Inner {
                     FailureKind::Playlist,
                 )),
             },
+            OpenTarget::Selection(paths) => self.prepare_selection(paths).await,
             OpenTarget::Library(name) => match self.ports.playlists.load(name.clone()).await {
                 Ok(stored) => {
                     let path = stored.summary.path.clone();
@@ -202,6 +205,30 @@ impl Inner {
                 )),
             },
         }
+    }
+
+    /// Una selección con playlists dentro: cada una se sustituye por sus
+    /// entradas. Una que no se puede leer se omite, como un archivo ilegible.
+    async fn prepare_selection(
+        &self,
+        paths: Vec<PathBuf>,
+    ) -> std::result::Result<Prepared, OpenFailure> {
+        let first = paths.first().cloned().unwrap_or_default();
+        let mut items = Vec::with_capacity(paths.len());
+        for path in paths {
+            if self.classify(&path) != OpenKind::PlaylistFile {
+                items.push(MediaItem::from_path(path));
+                continue;
+            }
+            match self.ports.playlists.load_file(path.clone()).await {
+                Ok(M3u::Playlist(entries)) => items.extend(entries),
+                Ok(M3u::HlsStream) => items.push(MediaItem::from_path(path)),
+                Err(err) => {
+                    tracing::warn!(path = %path.display(), %err, "no se pudo leer la playlist");
+                }
+            }
+        }
+        list_of(PlaylistOrigin::Selection, items, 0, &first)
     }
 
     async fn prepare_url(
@@ -263,25 +290,19 @@ impl Inner {
         self.resolving_tx.send_replace(None);
         let failure = match prepared {
             Ok(Prepared {
-                mut playlist,
+                playlist,
                 unresolved,
             }) => {
-                let Some(item) = playlist.current().cloned() else {
+                let Some(path) = playlist.current().map(|item| item.path.clone()) else {
                     return;
                 };
-                match self.load_locked(&mut session, &item.path) {
+                match self.replace_list(&mut session, playlist) {
                     Ok(()) => {
-                        playlist.set_repeat(session.playlist.repeat());
-                        if let Some(scan) = session.scan.take() {
-                            scan.cancel();
-                        }
-                        session.playlist = playlist;
-                        session.list_id += 1;
-                        session.unresolved = unresolved.then_some(item.path);
-                        self.publish(session);
+                        session.unresolved = unresolved.then_some(path);
+                        self.publish_selection(session);
                         return;
                     }
-                    Err(err) => OpenFailure::new(item.path, err.to_string(), FailureKind::Playback),
+                    Err(err) => OpenFailure::new(path, err.to_string(), FailureKind::Playback),
                 }
             }
             Err(failure) => failure,
@@ -294,6 +315,47 @@ impl Inner {
             "no se pudo abrir"
         );
         self.fail(failure.path, failure.message, failure.kind);
+    }
+}
+
+impl Inner {
+    /// Carga el ítem actual de `playlist` y la pone en lugar de la que había
+    /// (que se conserva si el motor no admite la carga).
+    pub(super) fn replace_list(
+        self: &Arc<Self>,
+        session: &mut Session,
+        mut playlist: Playlist,
+    ) -> Result<()> {
+        if let Some(item) = playlist.current() {
+            self.load_locked(session, &item.path)?;
+        }
+        playlist.set_repeat(session.playlist.repeat());
+        if let Some(scan) = session.scan.take() {
+            scan.cancel();
+        }
+        session.playlist = playlist;
+        session.list_id += 1;
+        session.unresolved = None;
+        Ok(())
+    }
+
+    /// Publica la playlist recién puesta. Si es una selección, averigua el
+    /// título y la duración de sus URLs.
+    pub(super) fn publish_selection(self: &Arc<Self>, session: MutexGuard<'_, Session>) {
+        let list_id = session.list_id;
+        let mut urls = Vec::new();
+        if *session.playlist.origin() == PlaylistOrigin::Selection {
+            let paths = session.playlist.items().iter().map(|item| &item.path);
+            urls.extend(
+                paths
+                    .filter(|path| self.classify(path) == OpenKind::Url)
+                    .cloned(),
+            );
+        }
+        self.publish(session);
+        for url in urls {
+            self.spawn_enrich(list_id, url, OpenKind::Url);
+        }
     }
 }
 

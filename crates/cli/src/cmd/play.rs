@@ -1,8 +1,8 @@
-//! `antea-cli play <FILE>`: reproduce con playlist perezosa de la carpeta y
+//! `antea-cli play <FILE>...`: reproduce con playlist perezosa de la carpeta (o solo lo pedido) y
 //! resume, controlado desde stdin (una orden por línea, ver [`input::HELP`]).
 
 use std::io::{IsTerminal, Write};
-use std::path::Path;
+use std::path::PathBuf;
 use std::time::Duration;
 
 use antea_core::model::{
@@ -42,15 +42,18 @@ impl Ending {
     }
 }
 
-pub async fn run(app: App, file: &Path) -> CliResult<()> {
-    let path = canonical_media_path(file).await;
+pub async fn run(app: App, files: &[PathBuf]) -> CliResult<()> {
+    let mut paths = Vec::with_capacity(files.len());
+    for file in files {
+        paths.push(canonical_media_path(file).await);
+    }
     let mut streams = app.service.start()?;
     let mut playlist = app.service.subscribe_playlist();
     let mut failures = app.service.subscribe_failures();
     failures.borrow_and_update();
     let mut resolving = app.service.subscribe_resolving();
-    app.service.open(&path)?;
-    tracing::info!(path = %path.display(), "reproduciendo");
+    tracing::info!(?paths, "reproduciendo");
+    app.service.open_all(paths)?;
 
     let mut lines = spawn_stdin();
     let mut status = StatusLine::new();
@@ -109,6 +112,11 @@ pub async fn run(app: App, file: &Path) -> CliResult<()> {
         }
     };
     status.clear();
+    // Con varios, el último: los anteriores que fallaron se saltaron.
+    let path = app
+        .service
+        .with_playlist(|p| p.current().map(|item| item.path.clone()))
+        .unwrap_or_default();
     // Guarda el punto de reproducción pendiente (flush) y detiene las tareas.
     app.shutdown().await;
     match (outcome, ending.reason) {

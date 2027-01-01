@@ -32,7 +32,7 @@ fn main() -> ExitCode {
         version = env!("CARGO_PKG_VERSION"),
         "arrancando antea-player"
     );
-    let args = match app::Args::parse(std::env::args().skip(1)) {
+    let args = match app::Args::parse(std::env::args_os().skip(1)) {
         Ok(args) => args,
         Err(message) => {
             eprintln!("{message}");
