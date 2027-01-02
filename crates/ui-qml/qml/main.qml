@@ -209,12 +209,13 @@ Window {
         enabled: !help.opened && !osd.tracksOpen && !root.urlPanelOpen && playlistDrawer.prompt === ""
         onActivated: {
             if (root.guardUnsaved("open-file", qsTr("pulsa ctrl+o otra vez para abrir otro archivo")))
-                openDialog.open();
+                openDialog.show();
         }
     }
 
-    FileDialog {
+    FilePicker {
         id: openDialog
+        player: player
         title: qsTr("Abrir video")
         fileMode: FileDialog.OpenFiles
         nameFilters: [
@@ -314,6 +315,7 @@ Window {
 
     PlaylistDrawer {
         id: playlistDrawer
+        player: player
     }
 
     HelpPanel {

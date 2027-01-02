@@ -120,9 +120,9 @@ Cambios desde T06-02 que tocan reglas del spec, y su estado:
 | Traducción (T07-05) | §2.4 QML puro | las etiquetas se componen en QML; Rust solo expone datos (roles de `TrackListModel`) | ✅ |
 | Miniaturas de 10 bits (T07-07) | §4 caché con tope | siguen en disco con el tope LRU; solo cambia el filtro (`format=yuv420p`) | ✅ |
 
-Desvíos abiertos para después de v0.1.0 (P1, detallados en `docs/qa-v0.1.md`): diálogo de archivos sin
-portal ni traducción de Qt, `sub-reload` en reposo y el salto único de memoria de una tanda de
-resistencia (`docs/qa-v0.1.md` §4–§6). Ninguno incumple §2–§4.
+Desvíos abiertos para después de v0.1.0 (detallados en `docs/qa-v0.1.md` §5–§6): `sub-reload` en
+reposo y el salto único de memoria de una tanda de resistencia. Ninguno incumple §2–§4. El diálogo de
+archivos sin portal (§4) se arregló después de la v0.2.
 
 ## Revisión v0.2 (Fase 08: yt-dlp y playlists M3U8)
 

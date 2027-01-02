@@ -39,6 +39,7 @@ fn main() {
             "qml/TrackPanel.qml",
             "qml/HelpPanel.qml",
             "qml/UrlPanel.qml",
+            "qml/FilePicker.qml",
             "qml/Label.qml",
             "qml/Icon.qml",
             "qml/OsdButton.qml",

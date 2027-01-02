@@ -278,90 +278,90 @@
 <context>
     <name>PlaylistDrawer</name>
     <message>
-        <location filename="../qml/PlaylistDrawer.qml" line="34"/>
+        <location filename="../qml/PlaylistDrawer.qml" line="36"/>
         <source>Guardada como «%1»</source>
         <translation>Saved as “%1”</translation>
     </message>
     <message>
-        <location filename="../qml/PlaylistDrawer.qml" line="34"/>
+        <location filename="../qml/PlaylistDrawer.qml" line="36"/>
         <source>Renombrada a «%1»</source>
         <translation>Renamed to “%1”</translation>
     </message>
     <message>
-        <location filename="../qml/PlaylistDrawer.qml" line="34"/>
+        <location filename="../qml/PlaylistDrawer.qml" line="36"/>
         <source>Borrada «%1»</source>
         <translation>Deleted “%1”</translation>
     </message>
     <message>
-        <location filename="../qml/PlaylistDrawer.qml" line="61"/>
+        <location filename="../qml/PlaylistDrawer.qml" line="63"/>
         <source>CARPETA</source>
         <translation>FOLDER</translation>
     </message>
     <message>
-        <location filename="../qml/PlaylistDrawer.qml" line="61"/>
-        <location filename="../qml/PlaylistDrawer.qml" line="407"/>
-        <location filename="../qml/PlaylistDrawer.qml" line="491"/>
+        <location filename="../qml/PlaylistDrawer.qml" line="63"/>
+        <location filename="../qml/PlaylistDrawer.qml" line="410"/>
+        <location filename="../qml/PlaylistDrawer.qml" line="494"/>
         <source>BIBLIOTECA</source>
         <translation>LIBRARY</translation>
     </message>
     <message>
-        <location filename="../qml/PlaylistDrawer.qml" line="61"/>
+        <location filename="../qml/PlaylistDrawer.qml" line="63"/>
         <source>ARCHIVO</source>
         <translation>FILE</translation>
     </message>
     <message>
-        <location filename="../qml/PlaylistDrawer.qml" line="61"/>
+        <location filename="../qml/PlaylistDrawer.qml" line="63"/>
         <source>REMOTA</source>
         <translation>REMOTE</translation>
     </message>
     <message>
-        <location filename="../qml/PlaylistDrawer.qml" line="61"/>
+        <location filename="../qml/PlaylistDrawer.qml" line="63"/>
         <source>SELECCIÓN</source>
         <translation>SELECTION</translation>
     </message>
     <message>
-        <location filename="../qml/PlaylistDrawer.qml" line="269"/>
+        <location filename="../qml/PlaylistDrawer.qml" line="272"/>
         <source>Añadir videos</source>
         <translation>Add videos</translation>
     </message>
     <message>
-        <location filename="../qml/PlaylistDrawer.qml" line="272"/>
+        <location filename="../qml/PlaylistDrawer.qml" line="275"/>
         <source>Videos (*.mkv *.mp4 *.webm *.avi *.mov *.m4v *.ts *.m2ts *.mpg *.mpeg *.wmv *.flv *.ogv)</source>
         <translation>Videos (*.mkv *.mp4 *.webm *.avi *.mov *.m4v *.ts *.m2ts *.mpg *.mpeg *.wmv *.flv *.ogv)</translation>
     </message>
     <message>
-        <location filename="../qml/PlaylistDrawer.qml" line="273"/>
+        <location filename="../qml/PlaylistDrawer.qml" line="276"/>
         <source>Listas (*.m3u *.m3u8)</source>
         <translation>Playlists (*.m3u *.m3u8)</translation>
     </message>
     <message>
-        <location filename="../qml/PlaylistDrawer.qml" line="274"/>
+        <location filename="../qml/PlaylistDrawer.qml" line="277"/>
         <source>Todos (*)</source>
         <translation>All (*)</translation>
     </message>
     <message>
-        <location filename="../qml/PlaylistDrawer.qml" line="407"/>
-        <location filename="../qml/PlaylistDrawer.qml" line="486"/>
+        <location filename="../qml/PlaylistDrawer.qml" line="410"/>
+        <location filename="../qml/PlaylistDrawer.qml" line="489"/>
         <source>LISTA</source>
         <translation>PLAYLIST</translation>
     </message>
     <message>
-        <location filename="../qml/PlaylistDrawer.qml" line="430"/>
+        <location filename="../qml/PlaylistDrawer.qml" line="433"/>
         <source>Sin título</source>
         <translation>Untitled</translation>
     </message>
     <message>
-        <location filename="../qml/PlaylistDrawer.qml" line="430"/>
+        <location filename="../qml/PlaylistDrawer.qml" line="433"/>
         <source>Varias carpetas</source>
         <translation>Several folders</translation>
     </message>
     <message>
-        <location filename="../qml/PlaylistDrawer.qml" line="450"/>
+        <location filename="../qml/PlaylistDrawer.qml" line="453"/>
         <source>SIN GUARDAR</source>
         <translation>UNSAVED</translation>
     </message>
     <message numerus="yes">
-        <location filename="../qml/PlaylistDrawer.qml" line="465"/>
+        <location filename="../qml/PlaylistDrawer.qml" line="468"/>
         <source>%n entradas</source>
         <translation>
             <numerusform>%n entry</numerusform>
@@ -369,159 +369,159 @@
         </translation>
     </message>
     <message>
-        <location filename="../qml/PlaylistDrawer.qml" line="529"/>
+        <location filename="../qml/PlaylistDrawer.qml" line="532"/>
         <source>ACTUAL</source>
         <translation>CURRENT</translation>
     </message>
     <message>
-        <location filename="../qml/PlaylistDrawer.qml" line="579"/>
+        <location filename="../qml/PlaylistDrawer.qml" line="582"/>
         <source>La lista está vacía</source>
         <translation>The playlist is empty</translation>
     </message>
     <message>
-        <location filename="../qml/PlaylistDrawer.qml" line="584"/>
+        <location filename="../qml/PlaylistDrawer.qml" line="587"/>
         <source>a añade una URL · o añade archivos</source>
         <translation>a adds a URL · o adds files</translation>
     </message>
     <message>
-        <location filename="../qml/PlaylistDrawer.qml" line="611"/>
+        <location filename="../qml/PlaylistDrawer.qml" line="614"/>
         <source>EN USO</source>
         <translation>IN USE</translation>
     </message>
     <message>
-        <location filename="../qml/PlaylistDrawer.qml" line="633"/>
+        <location filename="../qml/PlaylistDrawer.qml" line="636"/>
         <source>Sin listas guardadas</source>
         <translation>No saved playlists</translation>
     </message>
     <message>
-        <location filename="../qml/PlaylistDrawer.qml" line="638"/>
+        <location filename="../qml/PlaylistDrawer.qml" line="641"/>
         <source>ctrl+s guarda la lista actual</source>
         <translation>ctrl+s saves the current playlist</translation>
     </message>
     <message>
-        <location filename="../qml/PlaylistDrawer.qml" line="638"/>
+        <location filename="../qml/PlaylistDrawer.qml" line="641"/>
         <source>añade videos en la lista y guárdala con ctrl+s</source>
         <translation>add videos to the playlist and save it with ctrl+s</translation>
     </message>
     <message>
-        <location filename="../qml/PlaylistDrawer.qml" line="657"/>
+        <location filename="../qml/PlaylistDrawer.qml" line="660"/>
         <source>guardar</source>
         <translation>save</translation>
     </message>
     <message>
-        <location filename="../qml/PlaylistDrawer.qml" line="657"/>
+        <location filename="../qml/PlaylistDrawer.qml" line="660"/>
         <source>añadir</source>
         <translation>add</translation>
     </message>
     <message>
-        <location filename="../qml/PlaylistDrawer.qml" line="657"/>
-        <location filename="../qml/PlaylistDrawer.qml" line="712"/>
+        <location filename="../qml/PlaylistDrawer.qml" line="660"/>
+        <location filename="../qml/PlaylistDrawer.qml" line="715"/>
         <source>renombrar</source>
         <translation>rename</translation>
     </message>
     <message>
-        <location filename="../qml/PlaylistDrawer.qml" line="661"/>
+        <location filename="../qml/PlaylistDrawer.qml" line="664"/>
         <source>j k mover · enter reproducir · tab b biblioteca · ctrl+o abrir · q esc cerrar</source>
         <translation>j k move · enter play · tab b library · ctrl+o open · q esc close</translation>
     </message>
     <message>
-        <location filename="../qml/PlaylistDrawer.qml" line="663"/>
+        <location filename="../qml/PlaylistDrawer.qml" line="666"/>
         <source>enter reproducir · tab b biblioteca · ctrl+o abrir · q esc cerrar</source>
         <translation>enter play · tab b library · ctrl+o open · q esc close</translation>
     </message>
     <message>
-        <location filename="../qml/PlaylistDrawer.qml" line="664"/>
+        <location filename="../qml/PlaylistDrawer.qml" line="667"/>
         <source>a añadir URL · o añadir archivos · ctrl+o abrir · tab b biblioteca · q esc cerrar</source>
         <translation>a add URL · o add files · ctrl+o open · tab b library · q esc close</translation>
     </message>
     <message>
-        <location filename="../qml/PlaylistDrawer.qml" line="667"/>
+        <location filename="../qml/PlaylistDrawer.qml" line="670"/>
         <source>j k mover · enter abrir · tab b lista · q esc cerrar</source>
         <translation>j k move · enter open · tab b playlist · q esc close</translation>
     </message>
     <message>
-        <location filename="../qml/PlaylistDrawer.qml" line="668"/>
+        <location filename="../qml/PlaylistDrawer.qml" line="671"/>
         <source>tab b lista · q esc cerrar</source>
         <translation>tab b playlist · q esc close</translation>
     </message>
     <message>
-        <location filename="../qml/PlaylistDrawer.qml" line="687"/>
+        <location filename="../qml/PlaylistDrawer.qml" line="690"/>
         <source>La lista actual no está guardada. Pulsa enter o haz doble clic otra vez para abrir «%1».</source>
         <translation>The current playlist is not saved. Press enter or double-click again to open “%1”.</translation>
     </message>
     <message>
-        <location filename="../qml/PlaylistDrawer.qml" line="668"/>
+        <location filename="../qml/PlaylistDrawer.qml" line="671"/>
         <source>ctrl+s guardar la lista actual · </source>
         <translation>ctrl+s save the current playlist · </translation>
     </message>
     <message>
-        <location filename="../qml/PlaylistDrawer.qml" line="673"/>
+        <location filename="../qml/PlaylistDrawer.qml" line="676"/>
         <source>J K reordenar · d quitar · a añadir URL · o añadir archivos · ctrl+s guardar</source>
         <translation>J K reorder · d remove · a add URL · o add files · ctrl+s save</translation>
     </message>
     <message>
-        <location filename="../qml/PlaylistDrawer.qml" line="675"/>
+        <location filename="../qml/PlaylistDrawer.qml" line="678"/>
         <source>d quitar · a añadir URL · o añadir archivos · ctrl+s guardar</source>
         <translation>d remove · a add URL · o add files · ctrl+s save</translation>
     </message>
     <message>
-        <location filename="../qml/PlaylistDrawer.qml" line="679"/>
+        <location filename="../qml/PlaylistDrawer.qml" line="682"/>
         <source>r renombrar · x borrar</source>
         <translation>r rename · x delete</translation>
     </message>
     <message>
-        <location filename="../qml/PlaylistDrawer.qml" line="679"/>
+        <location filename="../qml/PlaylistDrawer.qml" line="682"/>
         <source> · ctrl+s guardar la lista actual</source>
         <translation> · ctrl+s save the current playlist</translation>
     </message>
     <message>
-        <location filename="../qml/PlaylistDrawer.qml" line="684"/>
+        <location filename="../qml/PlaylistDrawer.qml" line="687"/>
         <source>¿Quitar el video en reproducción? Pulsa d otra vez para confirmar.</source>
         <translation>Remove the video that is playing? Press d again to confirm.</translation>
     </message>
     <message>
-        <location filename="../qml/PlaylistDrawer.qml" line="685"/>
+        <location filename="../qml/PlaylistDrawer.qml" line="688"/>
         <source>¿Borrar la lista «%1»? Pulsa x otra vez para confirmar.</source>
         <translation>Delete the playlist “%1”? Press x again to confirm.</translation>
     </message>
     <message>
-        <location filename="../qml/PlaylistDrawer.qml" line="686"/>
+        <location filename="../qml/PlaylistDrawer.qml" line="689"/>
         <source>«%1» ya existe. Pulsa enter otra vez para reemplazarla.</source>
         <translation>“%1” already exists. Press enter again to replace it.</translation>
     </message>
     <message>
-        <location filename="../qml/PlaylistDrawer.qml" line="712"/>
+        <location filename="../qml/PlaylistDrawer.qml" line="715"/>
         <source>guardar como</source>
         <translation>save as</translation>
     </message>
     <message>
-        <location filename="../qml/PlaylistDrawer.qml" line="712"/>
+        <location filename="../qml/PlaylistDrawer.qml" line="715"/>
         <source>añadir URL</source>
         <translation>add URL</translation>
     </message>
     <message>
-        <location filename="../qml/PlaylistDrawer.qml" line="726"/>
+        <location filename="../qml/PlaylistDrawer.qml" line="729"/>
         <source>Pega o escribe una URL…</source>
         <translation>Paste or type a URL…</translation>
     </message>
     <message>
-        <location filename="../qml/PlaylistDrawer.qml" line="767"/>
-        <location filename="../qml/PlaylistDrawer.qml" line="771"/>
+        <location filename="../qml/PlaylistDrawer.qml" line="770"/>
+        <location filename="../qml/PlaylistDrawer.qml" line="774"/>
         <source>esc cancelar</source>
         <translation>esc cancel</translation>
     </message>
     <message>
-        <location filename="../qml/PlaylistDrawer.qml" line="767"/>
+        <location filename="../qml/PlaylistDrawer.qml" line="770"/>
         <source>enter reemplazar · esc volver</source>
         <translation>enter replace · esc back</translation>
     </message>
     <message>
-        <location filename="../qml/PlaylistDrawer.qml" line="770"/>
+        <location filename="../qml/PlaylistDrawer.qml" line="773"/>
         <source>enter %1 · ctrl+u esc borrar</source>
         <translation>enter %1 · ctrl+u esc clear</translation>
     </message>
     <message>
-        <location filename="../qml/PlaylistDrawer.qml" line="771"/>
+        <location filename="../qml/PlaylistDrawer.qml" line="774"/>
         <source>ctrl+v pegar · esc cancelar</source>
         <translation>ctrl+v paste · esc cancel</translation>
     </message>
@@ -722,62 +722,62 @@
         <translation>press ctrl+o again to open another file</translation>
     </message>
     <message>
-        <location filename="../qml/main.qml" line="218"/>
+        <location filename="../qml/main.qml" line="219"/>
         <source>Abrir video</source>
         <translation>Open video</translation>
     </message>
     <message>
-        <location filename="../qml/main.qml" line="221"/>
+        <location filename="../qml/main.qml" line="222"/>
         <source>Videos (*.mkv *.mp4 *.webm *.avi *.mov *.m4v *.ts *.m2ts *.mpg *.mpeg *.wmv *.flv *.ogv)</source>
         <translation>Videos (*.mkv *.mp4 *.webm *.avi *.mov *.m4v *.ts *.m2ts *.mpg *.mpeg *.wmv *.flv *.ogv)</translation>
     </message>
     <message>
-        <location filename="../qml/main.qml" line="222"/>
+        <location filename="../qml/main.qml" line="223"/>
         <source>Todos (*)</source>
         <translation>All (*)</translation>
     </message>
     <message>
-        <location filename="../qml/main.qml" line="246"/>
+        <location filename="../qml/main.qml" line="247"/>
         <source>Sin video</source>
         <translation>No video</translation>
     </message>
     <message>
-        <location filename="../qml/main.qml" line="253"/>
+        <location filename="../qml/main.qml" line="254"/>
         <source>arrastra un archivo o una URL · ctrl+o archivo · %1 URL · ? atajos · %2 salir</source>
         <translation>drop a file or a URL · ctrl+o file · %1 URL · ? shortcuts · %2 quit</translation>
     </message>
     <message>
-        <location filename="../qml/main.qml" line="277"/>
+        <location filename="../qml/main.qml" line="278"/>
         <source>suelta otra vez para reemplazarla</source>
         <translation>drop again to replace it</translation>
     </message>
     <message>
-        <location filename="../qml/main.qml" line="455"/>
+        <location filename="../qml/main.qml" line="457"/>
         <source>LISTA SIN GUARDAR</source>
         <translation>UNSAVED PLAYLIST</translation>
     </message>
     <message>
-        <location filename="../qml/main.qml" line="573"/>
+        <location filename="../qml/main.qml" line="575"/>
         <source>NO SE PUDO ABRIR LA URL</source>
         <translation>COULD NOT OPEN THE URL</translation>
     </message>
     <message>
-        <location filename="../qml/main.qml" line="574"/>
+        <location filename="../qml/main.qml" line="576"/>
         <source>FALTA YT-DLP</source>
         <translation>YT-DLP MISSING</translation>
     </message>
     <message>
-        <location filename="../qml/main.qml" line="574"/>
+        <location filename="../qml/main.qml" line="576"/>
         <source>NO SE PUDO ABRIR LA LISTA</source>
         <translation>COULD NOT OPEN THE PLAYLIST</translation>
     </message>
     <message>
-        <location filename="../qml/main.qml" line="584"/>
+        <location filename="../qml/main.qml" line="586"/>
         <source>instálalo o indica su ruta en [ytdl] path</source>
         <translation>install it or set its path in [ytdl] path</translation>
     </message>
     <message>
-        <location filename="../qml/main.qml" line="360"/>
+        <location filename="../qml/main.qml" line="362"/>
         <source>Suelta para reproducir</source>
         <translation>Drop to play</translation>
     </message>
@@ -787,22 +787,22 @@
         <translation>could not download the page</translation>
     </message>
     <message>
-        <location filename="../qml/main.qml" line="403"/>
+        <location filename="../qml/main.qml" line="405"/>
         <source>RESOLVIENDO…</source>
         <translation>RESOLVING…</translation>
     </message>
     <message>
-        <location filename="../qml/main.qml" line="508"/>
+        <location filename="../qml/main.qml" line="510"/>
         <source>REANUDADO</source>
         <translation>RESUMED</translation>
     </message>
     <message>
-        <location filename="../qml/main.qml" line="539"/>
+        <location filename="../qml/main.qml" line="541"/>
         <source>R desde el inicio</source>
         <translation>R from the start</translation>
     </message>
     <message>
-        <location filename="../qml/main.qml" line="573"/>
+        <location filename="../qml/main.qml" line="575"/>
         <source>NO SE PUDO REPRODUCIR</source>
         <translation>COULD NOT PLAY</translation>
     </message>

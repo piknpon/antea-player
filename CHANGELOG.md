@@ -11,6 +11,9 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
   También en `antea-cli play`.
 - Se abren los archivos cuyo nombre no es UTF-8 (antes, la GUI se cerraba al arrancar), y `--`
   permite los que empiezan por `-`.
+- Abrir (`ctrl+o`), añadir a la lista y cargar subtítulos usan el selector de archivos del
+  escritorio (xdg-desktop-portal), y empiezan en la carpeta del video actual. Si el equipo no tiene
+  portal, sigue el diálogo de Qt.
 
 ## [0.2.0] — 2026-12-25
 

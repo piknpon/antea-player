@@ -10,6 +10,8 @@ pub mod qobject {
     unsafe extern "C++" {
         include!("cxx-qt-lib/qstring.h");
         type QString = cxx_qt_lib::QString;
+        include!("cxx-qt-lib/qurl.h");
+        type QUrl = cxx_qt_lib::QUrl;
     }
 
     #[auto_cxx_name]
@@ -51,6 +53,9 @@ pub mod qobject {
         fn next(self: &PlayerController);
         #[qinvokable]
         fn prev(self: &PlayerController);
+        /// Carpeta de lo que se está viendo; vacía si no hay nada o es una URL.
+        #[qinvokable]
+        fn folder(self: &PlayerController) -> QUrl;
         /// Carga un subtítulo externo y lo selecciona.
         #[qinvokable]
         fn load_subtitle(self: &PlayerController, url: &QString);
@@ -97,6 +102,7 @@ use crate::app::context;
 
 /// Tope del guardado final al cerrar la ventana.
 const SHUTDOWN_TIMEOUT: std::time::Duration = std::time::Duration::from_millis(500);
+use crate::dialogs;
 use crate::events;
 use crate::intent::{self, UiIntent};
 use crate::ui_state::UiDiff;
@@ -236,6 +242,18 @@ impl qobject::PlayerController {
 
     pub fn prev(&self) {
         self.send(UiIntent::Prev);
+    }
+
+    pub fn folder(&self) -> QUrl {
+        let Some(ctx) = context() else {
+            return QUrl::default();
+        };
+        ctx.service
+            .with_playlist(|list| {
+                let folder = dialogs::folder_of(&list.current()?.path)?;
+                Some(QUrl::from_local_file(&QString::from(folder)))
+            })
+            .unwrap_or_default()
     }
 
     pub fn load_subtitle(&self, url: &QString) {

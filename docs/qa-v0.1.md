@@ -82,9 +82,10 @@ devuelve, no memoria viva.
 3. **Miniaturas de fuentes de 10 bits.** El codificador JPEG de las miniaturas no admite 10 bits
    (`mjpeg: Specified bit depth 10 not possible`). Arreglado: `format=yuv420p` en la cadena de
    filtros.
-4. **Diálogo de archivos de Qt** (abierto, P1). `FileDialog` usa la implementación propia de Qt
-   Quick, no el diálogo del escritorio (portal), y sus botones («Open», «Cancel», «Filter») no se
-   traducen porque no se cargan las traducciones de Qt (`qtbase_es.qm`). Funciona, pero desentona.
+4. **Diálogo de archivos de Qt** (P1). `FileDialog` usaba la implementación propia de Qt Quick, no
+   el diálogo del escritorio (portal), y sus botones («Open», «Cancel», «Filter») no se traducen
+   porque no se cargan las traducciones de Qt (`qtbase_es.qm`). Arreglado después de la v0.2: si hay
+   portal instalado, se usa (`crates/ui-qml/src/dialogs.rs`). Sin él, queda como estaba.
 5. **Recargar subtítulos sin archivo** (abierto, menor). Si el `.srt` vigilado cambia cuando la
    lista ya terminó, mpv registra «Cannot reload while not initialized» como `ERROR`. Es inofensivo.
 

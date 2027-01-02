@@ -24,6 +24,8 @@ C.Drawer {
     // `Esc` retrocede por capas (§8): lo gestiona el contenido.
     closePolicy: C.Popup.CloseOnPressOutside
 
+    required property var player
+
     PlaylistModel {
         id: playlist
     }
@@ -259,13 +261,14 @@ C.Drawer {
 
     function openAddDialog() {
         addDialogLoader.active = true;
-        addDialogLoader.item.open();
+        addDialogLoader.item.show();
     }
 
     Component {
         id: addDialogComponent
 
-        FileDialog {
+        FilePicker {
+            player: drawer.player
             title: qsTr("Añadir videos")
             fileMode: FileDialog.OpenFiles
             nameFilters: [

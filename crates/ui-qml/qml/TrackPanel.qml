@@ -2,7 +2,6 @@
 // SUBTÍTULOS, con teclado completo. QML puro: elige con player.selectTrack.
 import QtQuick
 import QtQuick.Controls.Basic as C
-import QtQuick.Dialogs
 import QtQuick.Layouts
 import org.antea.player
 
@@ -61,8 +60,9 @@ C.Popup {
         kindFilter: 2
     }
 
-    FileDialog {
+    FilePicker {
         id: subtitleDialog
+        player: panel.player
         title: qsTr("Cargar subtítulo")
         nameFilters: [qsTr("Subtítulos (*.srt *.ass *.ssa *.vtt *.sub)"), qsTr("Todos (*)")]
         onAccepted: panel.player.loadSubtitle(selectedFile)
@@ -79,7 +79,7 @@ C.Popup {
 
     function loadSubtitle() {
         close();
-        subtitleDialog.open();
+        subtitleDialog.show();
     }
 
     function activate() {

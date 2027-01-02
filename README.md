@@ -110,6 +110,10 @@ lista son solo ellos, en ese orden (en el cajón, `SELECCIÓN`). Al mover el rat
 reproducir y pausar, barra de tiempo, volumen (también con la rueda), lista, pistas y pantalla
 completa.
 
+**Selector de archivos.** Es el del escritorio (`xdg-desktop-portal`) y empieza en la carpeta del
+video actual. Si no hay portal instalado, se usa el diálogo de Qt. Con portal se ignora
+`QT_QPA_PLATFORMTHEME`.
+
 **Videos en línea.** `ctrl+u` (o arrastrar el texto de una URL) abre una URL de YouTube o de otro
 sitio que admita yt-dlp. Se resuelve antes de reproducir («Resolviendo…»): si es una playlist
 remota, sus entradas forman la lista y se empieza por el video de la URL (`watch?v=…&list=…`).

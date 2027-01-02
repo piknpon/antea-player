@@ -2,6 +2,7 @@
 
 mod app;
 mod bridge;
+mod dialogs;
 mod events;
 mod intent;
 mod logging;
@@ -15,7 +16,7 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 use antea_core::ports::ConfigStore;
-use cxx_qt_lib::{QGuiApplication, QQmlApplicationEngine, QUrl};
+use cxx_qt_lib::{QGuiApplication, QQmlApplicationEngine, QString, QUrl};
 
 const MAIN_QML: &str = "qrc:/qt/qml/org/antea/player/qml/main.qml";
 
@@ -26,6 +27,11 @@ fn main() -> ExitCode {
     // otros hilos leyéndolo. Wayland ya usa EGL; el usuario puede sobrescribirlo.
     if std::env::var_os("QT_XCB_GL_INTEGRATION").is_none() {
         std::env::set_var("QT_XCB_GL_INTEGRATION", "xcb_egl");
+    }
+    // También antes de crear hilos. Pisa el tema que tenga la sesión (`qt6ct`…):
+    // aquí solo decidiría los diálogos, porque la interfaz tiene el suyo.
+    if let Some(theme) = dialogs::platform_theme() {
+        std::env::set_var("QT_QPA_PLATFORMTHEME", theme);
     }
     logging::init();
     tracing::debug!(
@@ -62,6 +68,8 @@ fn main() -> ExitCode {
     // mpv dibuja con OpenGL: el scene graph debe usar el mismo backend.
     bridge::graphics::force_opengl();
 
+    // Con qué nombre se presenta Qt al portal (el del `.desktop`).
+    QGuiApplication::set_desktop_file_name(&QString::from("antea-player"));
     let mut app = QGuiApplication::new();
     let language =
         app::context().map_or_else(Default::default, |ctx| ctx.config.current().language);
